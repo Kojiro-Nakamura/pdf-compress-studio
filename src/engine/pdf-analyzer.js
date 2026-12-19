@@ -72,6 +72,7 @@ export async function inspectPdfBytes(uint8Array, password = undefined) {
   const loadingTask = pdfjsLib.getDocument({
     data: uint8Array.slice(),
     password: password || undefined,
+    isEvalSupported: false,
     ...cfg,
   });
 
@@ -132,7 +133,7 @@ export async function inspectPdfBytes(uint8Array, password = undefined) {
       const ctx = canvas.getContext("2d");
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await firstPage.render({ canvasContext: ctx, viewport: vp }).promise;
+      await firstPage.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
       if (blob) {
         thumbnailUrl = URL.createObjectURL(blob);
@@ -152,7 +153,7 @@ export async function inspectPdfBytes(uint8Array, password = undefined) {
       optimizationHint: buildHint(uint8Array.byteLength, imageCount, pages),
     };
   } finally {
-    await pdf.destroy();
+    await pdf.cleanup();
   }
 }
 
@@ -161,6 +162,7 @@ export async function renderPageToDataUrl(uint8Array, pageNum, dpi = 150, passwo
   const loadingTask = pdfjsLib.getDocument({
     data: uint8Array.slice(),
     password: password || undefined,
+    isEvalSupported: false,
     ...cfg,
   });
 
@@ -176,9 +178,9 @@ export async function renderPageToDataUrl(uint8Array, pageNum, dpi = 150, passwo
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    await page.render({ canvasContext: ctx, canvas, viewport }).promise;
     return canvas.toDataURL("image/png");
   } finally {
-    await pdf.destroy();
+    await pdf.cleanup();
   }
 }

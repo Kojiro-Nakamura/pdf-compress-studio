@@ -431,6 +431,8 @@ function resetApp() {
   showToast("初期状態にリセットしました", "info", 2600);
 }
 
+const MAX_FILE_BYTES = 200 * 1024 * 1024; // 200 MB
+
 async function addLocalFiles(fileList) {
   const arr = Array.from(fileList || []).filter((f) => f && f.size > 0);
   if (!arr.length || state.isUploading) return;
@@ -440,6 +442,10 @@ async function addLocalFiles(fileList) {
 
   try {
     for (const f of arr) {
+      if (f.size > MAX_FILE_BYTES) {
+        showToast(`「${f.name}」は上限サイズ（200 MB）を超えているためスキップしました。`, "error", 5500);
+        continue;
+      }
       const bytes = new Uint8Array(await f.arrayBuffer());
       if (!isPdfHeaderValid(bytes)) {
         showToast(`「${f.name}」は有効なPDFファイルではありません。`, "error", 5000);
