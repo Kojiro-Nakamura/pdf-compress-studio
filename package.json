@@ -1,0 +1,23 @@
+{
+  "name": "pdf-compress-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "iLovePDF風の高圧縮PDFツール（Ghostscript WASM搭載・完全ブラウザ完結・サーバー送信なし）",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "prepare-vendor": "node scripts/copy-vendor.mjs",
+    "dev": "npm run prepare-vendor && vite",
+    "build": "npm run prepare-vendor && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 8000"
+  },
+  "dependencies": {
+    "@wasmedia/wghostscript": "^0.2.0",
+    "jszip": "^3.10.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.4.0"
+  },
+  "devDependencies": {
+    "vite": "^6.3.0"
+  }
+}

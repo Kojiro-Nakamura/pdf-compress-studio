@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF圧縮スタジオ — ブラウザ完結・画質を保ってPDFを大幅圧縮</title>
+  <meta name="description" content="Ghostscript 10 WebAssembly搭載。ファイルは外部サーバーに送信されずブラウザ内で安全に圧縮。極限・推奨・低圧縮プリセット、目標ファイルサイズ指定、圧縮前後の画質比較プレビューに対応。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23E5322D'/%3E%3Cpath d='M16 8v12m0 0-5-5m5 5 5-5M9 23h14' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+JP:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="site-header" id="site-header">
+      <div class="header-inner">
+        <a href="#top" class="brand" id="brand-home-link" aria-label="PDF圧縮スタジオ ホーム">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+              <path d="M7 3.5h9.2L22 9.3v15.2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 6 24.5V5a1.5 1.5 0 0 1 1-1.5Z" fill="#fff" fill-opacity="0.22" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M16 3.5V9.5h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M14 12.5v7.5m0 0-3-3m3 3 3-3" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">PDF圧縮スタジオ</span>
+            <span class="brand-sub">Ghostscript WASM ・ ブラウザ完結</span>
+          </span>
+        </a>
+
+        <div class="header-actions">
+          <div class="engine-status" id="engine-status" title="ブラウザ内WebAssemblyエンジンの状態">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="engine-status-text">WASMエンジン準備中...</span>
+          </div>
+          <button type="button" class="btn-ghost btn-sm" id="header-add-btn" hidden>
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M10 4v12M4 10h12"/>
+            </svg>
+            <span>ファイル追加</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Hidden Global File Input -->
+    <input type="file" id="pdf-file-input" accept=".pdf,application/pdf" multiple hidden />
+
+    <main class="main-container" id="main-content">
+      <!-- ==================== VIEW 1: HERO / DROP ZONE ==================== -->
+      <section class="hero-view" id="hero-view" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title" class="hero-title">PDFを圧縮する</h1>
+          <p class="hero-subtitle">
+            テキストの鮮明さを保ちながら、画像・フォント・内部構造を最適化して<br class="desktop-br" />ファイルサイズを大幅に削減します。
+          </p>
+        </div>
+
+        <div class="dropzone" id="dropzone" role="region" aria-label="PDFファイルアップロードエリア" tabindex="0">
+          <div class="dropzone-visual" aria-hidden="true">
+            <svg viewBox="0 0 72 72" width="64" height="64" fill="none">
+              <rect x="14" y="10" width="38" height="48" rx="5" fill="#FFF" stroke="#D7D2C8" stroke-width="2" transform="rotate(-6 33 34)"/>
+              <rect x="20" y="14" width="38" height="48" rx="5" fill="#FFFFFF" stroke="#E5322D" stroke-width="2.2"/>
+              <path d="M39 27v18m0 0-7-7m7 7 7-7" stroke="#E5322D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M29 51h20" stroke="#1A1918" stroke-width="2.4" stroke-linecap="round" stroke-opacity="0.2"/>
+            </svg>
+          </div>
+
+          <div class="dropzone-actions">
+            <button type="button" class="btn-primary btn-hero" id="select-files-btn">
+              PDFファイルを選択
+            </button>
+          </div>
+
+          <p class="dropzone-hint">
+            またはここにPDFファイルをドラッグ＆ドロップ（複数ファイル対応）
+          </p>
+          <p class="privacy-note">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 1.5 2.5 3.8v4c0 3.2 2.3 5.9 5.5 6.7 3.2-.8 5.5-3.5 5.5-6.7v-4L8 1.5Z"/>
+              <path d="m5.8 8.2 1.5 1.5 3-3.2"/>
+            </svg>
+            <span>PDFは外部サーバーへ一切送信されず、お使いのブラウザ内だけで安全に圧縮されます。</span>
+          </p>
+
+          <div class="dropzone-divider"><span>または</span></div>
+
+          <button type="button" class="btn-secondary btn-sample" id="try-sample-btn">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12.5 2.5H6A1.5 1.5 0 0 0 4.5 4v12A1.5 1.5 0 0 0 6 17.5h8a1.5 1.5 0 0 0 1.5-1.5V6.5l-3-4Z"/>
+              <path d="M12 2.5V7h3.5"/>
+              <path d="M8 11.5h4M8 14h2.5"/>
+            </svg>
+            <span id="try-sample-label">サンプルPDFで圧縮を試す</span>
+          </button>
+        </div>
+
+        <div class="value-strip" aria-label="主な特徴">
+          <div class="value-item">
+            <span class="value-index">01</span>
+            <div>
+              <h2>3段階＋目標サイズ指定</h2>
+              <p>極限・推奨・低圧縮のプリセットに加え、「1 MB以下にしたい」といった容量指定も自動調整。</p>
+            </div>
+          </div>
+          <div class="value-item">
+            <span class="value-index">02</span>
+            <div>
+              <h2>端末内Ghostscript WASM</h2>
+              <p>本格的な画像ダウンサンプリング、JPEG再圧縮、重複画像統合をWeb Worker上で高速処理。</p>
+            </div>
+          </div>
+          <div class="value-item">
+            <span class="value-index">03</span>
+            <div>
+              <h2>圧縮前後の画質比較</h2>
+              <p>スライダーで元PDFと圧縮後PDFをページごとに見比べ、文字や写真の品質を確認してから保存。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: WORKSPACE ==================== -->
+      <section class="workspace-view" id="workspace-view" hidden aria-label="圧縮ワークスペース">
+        <div class="workspace-grid">
+          <div class="files-column">
+            <div class="section-bar">
+              <div class="section-bar-title">
+                <h1 class="workspace-heading">選択中のPDF</h1>
+                <span class="count-pill" id="file-count-pill">0 件</span>
+                <span class="total-size-meta mono" id="total-upload-size">0 KB</span>
+              </div>
+              <button type="button" class="btn-text" id="clear-all-btn">すべて削除</button>
+            </div>
+
+            <div class="file-grid" id="file-grid" aria-live="polite"></div>
+          </div>
+
+          <aside class="control-sidebar" aria-label="圧縮設定パネル">
+            <div class="sidebar-card">
+              <div class="sidebar-header">
+                <h2>圧縮レベル</h2>
+                <p id="mode-summary-text">画質とファイルサイズの最適なバランス</p>
+              </div>
+
+              <div class="preset-group" id="preset-group" role="radiogroup" aria-label="圧縮プリセット">
+                <label class="preset-card" data-preset="extreme" for="preset-extreme">
+                  <input type="radio" id="preset-extreme" name="preset" value="extreme" />
+                  <span class="preset-indicator" aria-hidden="true"></span>
+                  <span class="preset-body">
+                    <span class="preset-top">
+                      <strong>極限圧縮</strong>
+                      <span class="preset-tag mono">72 DPI</span>
+                    </span>
+                    <span class="preset-desc">メール添付やWeb共有向け。画質を抑えて最小サイズ化</span>
+                  </span>
+                </label>
+
+                <label class="preset-card is-selected" data-preset="recommended" for="preset-recommended">
+                  <input type="radio" id="preset-recommended" name="preset" value="recommended" checked />
+                  <span class="preset-indicator" aria-hidden="true"></span>
+                  <span class="preset-body">
+                    <span class="preset-top">
+                      <strong>推奨圧縮</strong>
+                      <span class="preset-badge">おすすめ</span>
+                      <span class="preset-tag mono">150 DPI</span>
+                    </span>
+                    <span class="preset-desc">高品質なまま大幅に軽量化。一般的な資料に最適</span>
+                  </span>
+                </label>
+
+                <label class="preset-card" data-preset="less" for="preset-less">
+                  <input type="radio" id="preset-less" name="preset" value="less" />
+                  <span class="preset-indicator" aria-hidden="true"></span>
+                  <span class="preset-body">
+                    <span class="preset-top">
+                      <strong>低圧縮</strong>
+                      <span class="preset-tag mono">240 DPI</span>
+                    </span>
+                    <span class="preset-desc">印刷や写真資料向け。高い鮮明さを優先して最適化</span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="option-block">
+                <label class="toggle-row" for="target-size-toggle">
+                  <span>
+                    <strong>目標サイズ指定モード</strong>
+                    <small>指定容量以下になるよう自動で最適画質を探索</small>
+                  </span>
+                  <input type="checkbox" id="target-size-toggle" class="switch-input" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                </label>
+
+                <div class="target-size-panel" id="target-size-panel" hidden>
+                  <div class="chip-row" role="group" aria-label="目標サイズプリセット">
+                    <button type="button" class="size-chip" data-kb="500">500 KB</button>
+                    <button type="button" class="size-chip is-active" data-kb="1024">1 MB</button>
+                    <button type="button" class="size-chip" data-kb="2048">2 MB</button>
+                    <button type="button" class="size-chip" data-kb="5120">5 MB</button>
+                  </div>
+                  <div class="target-input-row">
+                    <input type="number" id="target-size-value" min="10" max="500000" step="10" value="1" aria-label="目標ファイルサイズ数値" />
+                    <div class="unit-toggle" role="group" aria-label="単位">
+                      <button type="button" class="unit-btn" id="unit-kb-btn" data-unit="KB">KB</button>
+                      <button type="button" class="unit-btn is-active" id="unit-mb-btn" data-unit="MB">MB</button>
+                    </div>
+                  </div>
+                  <p class="field-note">
+                    最大4回の二分探索で、指定容量に収まる最高画質を自動選択します。
+                  </p>
+                </div>
+              </div>
+
+              <div class="option-block">
+                <button type="button" class="accordion-trigger" id="custom-accordion-btn" aria-expanded="false" aria-controls="custom-accordion-panel">
+                  <span>詳細カスタム設定</span>
+                  <span class="custom-active-pill" id="custom-active-pill" hidden>カスタム中</span>
+                  <svg class="chevron" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m5 7.5 5 5 5-5"/>
+                  </svg>
+                </button>
+
+                <div class="accordion-panel" id="custom-accordion-panel" hidden>
+                  <div class="slider-field">
+                    <div class="slider-label-row">
+                      <label for="custom-dpi-range">画像解像度 (DPI)</label>
+                      <span class="mono" id="custom-dpi-readout">150 DPI</span>
+                    </div>
+                    <input type="range" id="custom-dpi-range" min="50" max="300" step="5" value="150" />
+                    <div class="slider-ticks"><span>50 (最小)</span><span>150</span><span>300 (印刷)</span></div>
+                  </div>
+
+                  <div class="slider-field">
+                    <div class="slider-label-row">
+                      <label for="custom-quality-range">JPEG画質</label>
+                      <span class="mono" id="custom-quality-readout">Q 72</span>
+                    </div>
+                    <input type="range" id="custom-quality-range" min="20" max="95" step="1" value="72" />
+                    <div class="slider-ticks"><span>20 (軽量)</span><span>72</span><span>95 (高画質)</span></div>
+                  </div>
+
+                  <div class="select-field">
+                    <label for="custom-downsample-select">縮小補間方式</label>
+                    <select id="custom-downsample-select">
+                      <option value="Bicubic" selected>Bicubic（高品質・推奨）</option>
+                      <option value="Average">Average（バランス）</option>
+                      <option value="Subsample">Subsample（高速）</option>
+                    </select>
+                  </div>
+
+                  <div class="check-list">
+                    <label class="check-row" for="custom-grayscale">
+                      <input type="checkbox" id="custom-grayscale" />
+                      <span>グレースケール変換（モノクロ化で大幅削減）</span>
+                    </label>
+                    <label class="check-row" for="custom-strip-metadata">
+                      <input type="checkbox" id="custom-strip-metadata" checked />
+                      <span>不要メタデータ・埋め込み情報を削除</span>
+                    </label>
+                    <label class="check-row" for="custom-linearize">
+                      <input type="checkbox" id="custom-linearize" checked />
+                      <span>内部構造を最適化（オブジェクトストリーム）</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sidebar-footer">
+                <div class="locked-warning" id="locked-warning" hidden>
+                  パスワード保護されたPDFがあります。解除するか削除してから圧縮してください。
+                </div>
+
+                <div class="progress-panel" id="progress-panel" hidden aria-live="polite">
+                  <div class="progress-top">
+                    <span id="progress-status-text">圧縮処理を実行中...</span>
+                    <span class="mono" id="progress-percent-text">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" id="progress-bar-fill"></div>
+                  </div>
+                </div>
+
+                <button type="button" class="btn-primary btn-compress" id="compress-btn">
+                  <span id="compress-btn-label">PDFを圧縮する</span>
+                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: RESULTS ==================== -->
+      <section class="results-view" id="results-view" hidden aria-label="圧縮結果">
+        <div class="results-banner">
+          <div class="results-ring-wrap" aria-hidden="true">
+            <svg viewBox="0 0 120 120" width="112" height="112" class="reduction-ring">
+              <circle cx="60" cy="60" r="50" class="ring-track" />
+              <circle cx="60" cy="60" r="50" class="ring-progress" id="summary-ring-progress" stroke-dasharray="314.16" stroke-dashoffset="314.16" />
+            </svg>
+            <div class="ring-center">
+              <span class="ring-percent mono" id="summary-reduction-pct">-0%</span>
+              <span class="ring-caption">削減</span>
+            </div>
+          </div>
+
+          <div class="results-summary-copy">
+            <h1 class="results-title" id="results-title">PDFの圧縮が完了しました</h1>
+            <p class="results-metrics mono" id="results-metrics">
+              <span id="summary-original-size">0 KB</span>
+              <span class="metrics-arrow">→</span>
+              <strong id="summary-compressed-size">0 KB</strong>
+              <span class="saved-pill" id="summary-saved-pill">0 KB 削減</span>
+            </p>
+            <div class="results-actions">
+              <button type="button" class="btn-primary btn-download-main" id="primary-download-btn">
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10 3v10m0 0-4-4m4 4 4-4"/>
+                  <path d="M4 16.5h12"/>
+                </svg>
+                <span id="primary-download-label">圧縮済みPDFをダウンロード</span>
+              </button>
+              <button type="button" class="btn-secondary" id="recompress-btn">
+                設定を変えて再圧縮
+              </button>
+              <button type="button" class="btn-ghost" id="new-upload-btn">
+                新しいPDFを圧縮
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="result-list" id="result-list" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>Powered by Ghostscript WASM (AGPL-3.0) ・ PDF.js ・ pdf-lib ・ JSZip</span>
+        <a href="https://github.com/Kojiro-Nakamura/pdf-compress-studio" target="_blank" rel="noopener noreferrer">GitHub ソースコード</a>
+      </div>
+    </footer>
+
+    <div class="toast-region" id="toast-region" aria-live="assertive" aria-atomic="true"></div>
+
+    <div class="global-drop-overlay" id="global-drop-overlay" hidden>
+      <div class="global-drop-inner">
+        <p>ここにドロップしてPDFを追加</p>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: BEFORE/AFTER QUALITY COMPARISON ==================== -->
+    <div class="modal-backdrop" id="compare-modal" hidden role="dialog" aria-modal="true" aria-labelledby="compare-modal-title">
+      <div class="modal-shell">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <h2 id="compare-modal-title">画質比較プレビュー</h2>
+            <span class="compare-filename" id="compare-filename">sample.pdf</span>
+          </div>
+
+          <div class="compare-size-pill mono" id="compare-size-pill">
+            <span id="compare-orig-size">-</span>
+            <span>→</span>
+            <strong id="compare-comp-size">-</strong>
+            <span class="pill-green" id="compare-pct">-</span>
+          </div>
+
+          <button type="button" class="icon-btn" id="compare-close-btn" aria-label="比較ウィンドウを閉じる">
+            <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M5 5l10 10M15 5 5 15"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="compare-toolbar">
+          <div class="segmented" role="group" aria-label="表示モード">
+            <button type="button" class="seg-btn is-active" id="mode-slider-btn" data-view="slider">スライダー比較</button>
+            <button type="button" class="seg-btn" id="mode-side-btn" data-view="side">左右に並べて比較</button>
+          </div>
+
+          <div class="page-nav" role="group" aria-label="ページ切替">
+            <button type="button" class="btn-ghost btn-xs" id="compare-prev-page" aria-label="前のページ">前へ</button>
+            <span class="mono page-indicator" id="compare-page-indicator">1 / 1</span>
+            <button type="button" class="btn-ghost btn-xs" id="compare-next-page" aria-label="次のページ">次へ</button>
+          </div>
+
+          <div class="zoom-controls" role="group" aria-label="拡大率">
+            <button type="button" class="btn-ghost btn-xs is-active" id="zoom-100-btn" data-zoom="100">100%</button>
+            <button type="button" class="btn-ghost btn-xs" id="zoom-175-btn" data-zoom="175">175%</button>
+          </div>
+        </div>
+
+        <div class="compare-stage" id="compare-stage">
+          <div class="compare-loading" id="compare-loading" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span>ページ画像をレンダリング中...</span>
+          </div>
+
+          <div class="compare-error" id="compare-error" hidden></div>
+
+          <div class="curtain-scroll" id="curtain-scroll">
+            <div class="curtain-frame" id="curtain-frame" style="--split: 50%;">
+              <img id="curtain-img-compressed" alt="圧縮後PDFページ" draggable="false" />
+              <div class="curtain-original-clip" id="curtain-original-clip">
+                <img id="curtain-img-original" alt="圧縮前PDFページ" draggable="false" />
+              </div>
+              <span class="corner-label label-left">圧縮前</span>
+              <span class="corner-label label-right">圧縮後</span>
+              <div class="curtain-divider" id="curtain-divider" role="slider" tabindex="0" aria-label="比較スライダー位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+                <span class="curtain-knob" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7.5 6 3.5 10l4 4M12.5 6l4 4-4 4"/>
+                  </svg>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="side-by-side" id="side-by-side" hidden>
+            <figure class="side-pane">
+              <figcaption>圧縮前（オリジナル）</figcaption>
+              <div class="side-img-wrap">
+                <img id="side-img-original" alt="圧縮前PDFページ（並列表示）" />
+              </div>
+            </figure>
+            <figure class="side-pane">
+              <figcaption>圧縮後</figcaption>
+              <div class="side-img-wrap">
+                <img id="side-img-compressed" alt="圧縮後PDFページ（並列表示）" />
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
