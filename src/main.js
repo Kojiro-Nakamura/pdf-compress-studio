@@ -63,6 +63,7 @@ const el = {
   engineStatus: $("engine-status"),
   engineStatusText: $("engine-status-text"),
   headerAddBtn: $("header-add-btn"),
+  headerResetBtn: $("header-reset-btn"),
   fileInput: $("pdf-file-input"),
   heroView: $("hero-view"),
   workspaceView: $("workspace-view"),
@@ -239,6 +240,7 @@ function syncSidebarUI() {
   const hasLocked = state.files.some((f) => f.needsPassword);
   el.lockedWarning.hidden = !hasLocked;
   el.compressBtn.disabled = state.isCompressing || state.files.length === 0 || hasLocked;
+  el.headerResetBtn.disabled = state.isCompressing;
   el.compressBtnLabel.textContent = state.files.length > 1 ? `${state.files.length} 件のPDFを圧縮する` : "PDFを圧縮する";
 }
 
@@ -399,6 +401,36 @@ function clearAllFiles() {
   switchView("hero");
 }
 
+function resetApp() {
+  if (state.isCompressing || state.isUploading) return;
+  if (!el.compareModal.hidden) closeCompareModal();
+  state.files.forEach((f) => {
+    if (f.thumbnailUrl) URL.revokeObjectURL(f.thumbnailUrl);
+  });
+  revokeResultsUrls();
+  state.files = [];
+  state.results = [];
+  el.fileInput.value = "";
+  state.preset = "recommended";
+  state.targetEnabled = false;
+  state.targetUnit = "MB";
+  el.targetSizeValue.value = "1";
+  state.custom = {
+    dpi: 150,
+    jpeg_quality: 72,
+    downsample_type: "Bicubic",
+    grayscale: false,
+    strip_metadata: true,
+    linearize: true,
+    compatibility: "1.5",
+  };
+  el.customAccordionBtn.setAttribute("aria-expanded", "false");
+  el.customAccordionPanel.hidden = true;
+  syncSidebarUI();
+  switchView("hero");
+  showToast("初期状態にリセットしました", "info", 2600);
+}
+
 async function addLocalFiles(fileList) {
   const arr = Array.from(fileList || []).filter((f) => f && f.size > 0);
   if (!arr.length || state.isUploading) return;
@@ -481,6 +513,7 @@ async function runCompression() {
   revokeResultsUrls();
   state.results = [];
   el.compressBtn.disabled = true;
+  el.headerResetBtn.disabled = true;
   el.progressPanel.hidden = false;
   el.progressBarFill.style.width = "6%";
   el.progressPercentText.textContent = "0%";
@@ -832,6 +865,7 @@ function bindEvents() {
   });
 
   el.headerAddBtn.addEventListener("click", () => el.fileInput.click());
+  el.headerResetBtn.addEventListener("click", resetApp);
 
   el.dropzone.addEventListener("click", (e) => {
     if (e.target.closest("button")) return;

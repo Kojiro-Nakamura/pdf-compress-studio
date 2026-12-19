@@ -166,6 +166,7 @@ select {
 .btn-primary,
 .btn-secondary,
 .btn-ghost,
+.btn-reset,
 .btn-text,
 .icon-btn {
   display: inline-flex;
@@ -236,6 +237,34 @@ select {
 }
 
 .btn-ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-reset {
+  background: var(--bg-surface);
+  color: var(--accent-hover);
+  border: 1px solid #f1bebc;
+  padding: 8px 14px;
+  font-size: 13px;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-reset svg {
+  transition: transform 200ms var(--ease);
+}
+
+.btn-reset:hover:not(:disabled) {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent-hover);
+}
+
+.btn-reset:hover:not(:disabled) svg {
+  transform: rotate(-35deg);
+}
+
+.btn-reset:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -1763,6 +1792,10 @@ select:focus-visible,
 @media (max-width: 560px) {
   .header-inner {
     padding: 10px 14px;
+  }
+
+  .header-actions {
+    gap: 8px;
   }
 
   .brand-sub,
