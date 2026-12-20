@@ -1,4 +1,5 @@
 import { PDFDocument } from "pdf-lib";
+import { enhancePdfBytes } from "./pdf-enhancer.js";
 
 let worker = null;
 let reqCounter = 1;
@@ -99,14 +100,73 @@ async function tryPdfLibObjectStreamPass(bytes) {
   return null;
 }
 
+function describeEnhancements(meta) {
+  const parts = [];
+  if (meta.appliedBookmarksCount > 0) parts.push(`しおり${meta.appliedBookmarksCount}件`);
+  if (meta.appliedPageNumbers > 0) parts.push(`ページ番号(${meta.appliedPageNumbers}頁)`);
+  if (meta.appliedOpenMode === "UseOutlines") parts.push("しおり自動表示");
+  else if (meta.appliedOpenMode === "UseNone") parts.push("本文のみ表示");
+  return parts;
+}
+
 export async function compressPdfInBrowser({
   bytes,
   preset = "recommended",
   custom = null,
   targetSizeKb = null,
   password = null,
+  enhancements = null,
   onProgress = null,
 }) {
+  const hasBookmarks = Array.isArray(enhancements?.bookmarks) && enhancements.bookmarks.length > 0;
+  const hasPageNumbers = Boolean(enhancements?.pageNumbers?.enabled);
+  const openMode = enhancements?.openMode || "keep";
+  const hasEnhancements = hasBookmarks || hasPageNumbers || openMode !== "keep";
+  const useObjectStreams = custom?.linearize ?? true;
+
+  // Edit-only mode: skip Ghostscript WASM compression and apply bookmarks / page numbers directly
+  if (preset === "none") {
+    const started = performance.now();
+    onProgress?.({ step: 1, totalSteps: 1, message: "しおり・ページ番号を適用中..." });
+    const originalSize = bytes.byteLength;
+    let finalBytes = new Uint8Array(bytes);
+    let enhMeta = { appliedBookmarksCount: 0, appliedPageNumbers: 0, appliedOpenMode: null };
+
+    if (hasEnhancements) {
+      const enhRes = await enhancePdfBytes(finalBytes, {
+        bookmarks: hasBookmarks ? enhancements.bookmarks : null,
+        pageNumbers: hasPageNumbers ? enhancements.pageNumbers : null,
+        openMode,
+        useObjectStreams,
+      });
+      finalBytes = enhRes.bytes;
+      enhMeta = enhRes;
+    }
+
+    const parts = describeEnhancements(enhMeta);
+    const compressedSize = finalBytes.byteLength;
+    const savedBytes = Math.max(0, originalSize - compressedSize);
+    const reductionPercent = originalSize > 0 ? Math.round((savedBytes / originalSize) * 1000) / 10 : 0;
+    return {
+      bytes: finalBytes,
+      originalSize,
+      compressedSize,
+      savedBytes,
+      reductionPercent,
+      engineUsed: parts.length > 0 ? `圧縮なし（${parts.join("・")}）` : "圧縮なし（オリジナル保持）",
+      appliedDpi: 0,
+      appliedQuality: 0,
+      grayscale: false,
+      alreadyOptimized: !hasEnhancements,
+      targetSizeKb: null,
+      targetMet: null,
+      elapsedMs: Math.round(performance.now() - started),
+      bookmarksCount: enhMeta.appliedBookmarksCount,
+      pageNumbersApplied: enhMeta.appliedPageNumbers,
+      openModeApplied: enhMeta.appliedOpenMode,
+    };
+  }
+
   await initGhostscriptEngine();
   // Send a copy so original Uint8Array stays reusable for re-compression & comparison modal
   const copy = new Uint8Array(bytes);
@@ -127,9 +187,23 @@ export async function compressPdfInBrowser({
   const data = res.data;
   let finalBytes = data.bytes instanceof Uint8Array ? data.bytes : new Uint8Array(data.bytes);
   let engineUsed = data.engineUsed;
+  let enhMeta = { appliedBookmarksCount: 0, appliedPageNumbers: 0, appliedOpenMode: null };
 
-  // Optional lightweight structural object-stream pass via pdf-lib
-  if (!data.alreadyOptimized && finalBytes.byteLength > 1024) {
+  if (hasEnhancements) {
+    onProgress?.({ step: 1, totalSteps: 1, message: "しおり・ページ番号を反映中..." });
+    const enhRes = await enhancePdfBytes(finalBytes, {
+      bookmarks: hasBookmarks ? enhancements.bookmarks : null,
+      pageNumbers: hasPageNumbers ? enhancements.pageNumbers : null,
+      openMode,
+      useObjectStreams,
+    });
+    finalBytes = enhRes.bytes;
+    enhMeta = enhRes;
+    const parts = describeEnhancements(enhMeta);
+    if (parts.length > 0) {
+      engineUsed = `${engineUsed} + ${parts.join("・")}`;
+    }
+  } else if (!data.alreadyOptimized && finalBytes.byteLength > 1024) {
     const repacked = await tryPdfLibObjectStreamPass(finalBytes);
     if (repacked && repacked.byteLength < finalBytes.byteLength) {
       finalBytes = repacked;
@@ -151,5 +225,9 @@ export async function compressPdfInBrowser({
     reductionPercent,
     engineUsed,
     targetMet,
+    alreadyOptimized: hasEnhancements ? false : data.alreadyOptimized,
+    bookmarksCount: enhMeta.appliedBookmarksCount,
+    pageNumbersApplied: enhMeta.appliedPageNumbers,
+    openModeApplied: enhMeta.appliedOpenMode,
   };
 }

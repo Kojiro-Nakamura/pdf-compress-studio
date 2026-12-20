@@ -189,6 +189,151 @@
                     <span class="preset-desc">印刷や写真資料向け。高い鮮明さを優先して最適化</span>
                   </span>
                 </label>
+
+                <label class="preset-card" data-preset="none" for="preset-none">
+                  <input type="radio" id="preset-none" name="preset" value="none" />
+                  <span class="preset-indicator" aria-hidden="true"></span>
+                  <span class="preset-body">
+                    <span class="preset-top">
+                      <strong>圧縮なし</strong>
+                      <span class="preset-tag mono">加工のみ</span>
+                    </span>
+                    <span class="preset-desc">画質を変えずしおり・ページ番号・開く表示のみ適用</span>
+                  </span>
+                </label>
+              </div>
+
+              <!-- Bookmarks & Open Mode Section -->
+              <div class="option-block" id="bookmarks-option-block">
+                <label class="toggle-row" for="bookmarks-toggle">
+                  <span>
+                    <strong>しおり（目次）を付ける</strong>
+                    <small>ページ上部・見出しから自動抽出して作成</small>
+                  </span>
+                  <input type="checkbox" id="bookmarks-toggle" class="switch-input" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                </label>
+
+                <div class="sub-panel" id="bookmarks-panel" hidden>
+                  <button type="button" class="btn-secondary btn-sm btn-full" id="open-bookmarks-modal-btn">
+                    <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5 3.5h10a1 1 0 0 1 1 1V17l-6-3.4L4 17V4.5a1 1 0 0 1 1-1Z"/>
+                    </svg>
+                    <span>しおりを編集・ページ内容から選ぶ</span>
+                    <span class="count-badge mono" id="bookmarks-count-badge">0件</span>
+                  </button>
+                  <p class="field-note" id="bookmarks-hint-note">
+                    各ページの本文テキストをコピペ・クリックで簡単にしおり名に反映できます。
+                  </p>
+                </div>
+
+                <div class="select-field open-mode-field">
+                  <label for="open-mode-select">PDFを開くときの表示</label>
+                  <select id="open-mode-select">
+                    <option value="keep">そのまま（元の設定を維持）</option>
+                    <option value="UseOutlines">しおりパネルを表示して開く</option>
+                    <option value="UseNone">しおりを閉じて本文のみ表示</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Page Numbers Section -->
+              <div class="option-block" id="page-num-option-block">
+                <label class="toggle-row" for="page-num-toggle">
+                  <span>
+                    <strong>ページ番号を追加</strong>
+                    <small>形式・位置・開始番号・余白を自由に調整</small>
+                  </span>
+                  <input type="checkbox" id="page-num-toggle" class="switch-input" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                </label>
+
+                <div class="sub-panel" id="page-num-panel" hidden>
+                  <div class="pn-group">
+                    <span class="pn-label">フォーマット <small class="pn-example mono" id="page-num-example">例: 1 / 3</small></span>
+                    <div class="pn-chips" role="group" aria-label="ページ番号フォーマット候補">
+                      <button type="button" class="pn-chip" data-format="{n}">1</button>
+                      <button type="button" class="pn-chip is-active" data-format="{n} / {total}">1 / 3</button>
+                      <button type="button" class="pn-chip" data-format="- {n} -">- 1 -</button>
+                      <button type="button" class="pn-chip" data-format="Page {n}">Page 1</button>
+                      <button type="button" class="pn-chip" data-format="{n}ページ">1ページ</button>
+                    </div>
+                    <input type="text" id="page-num-format" class="pn-input mono" value="{n} / {total}" maxlength="40" aria-label="ページ番号カスタム形式" placeholder="{n} / {total}" />
+                    <span class="field-note"><code>{n}</code> = ページ番号、<code>{total}</code> = 総数</span>
+                  </div>
+
+                  <div class="pn-group">
+                    <span class="pn-label">表示位置</span>
+                    <div class="pos-preview-page" id="pos-preview-page" role="group" aria-label="ページ番号の表示位置">
+                      <button type="button" class="pos-cell" data-pos="top-left" aria-label="左上">左上</button>
+                      <button type="button" class="pos-cell" data-pos="top-center" aria-label="上中央">上中央</button>
+                      <button type="button" class="pos-cell" data-pos="top-right" aria-label="右上">右上</button>
+                      <div class="pos-doc-lines" aria-hidden="true">
+                        <span></span><span></span><span></span>
+                      </div>
+                      <button type="button" class="pos-cell" data-pos="bottom-left" aria-label="左下">左下</button>
+                      <button type="button" class="pos-cell is-active" data-pos="bottom-center" aria-label="下中央">下中央</button>
+                      <button type="button" class="pos-cell" data-pos="bottom-right" aria-label="右下">右下</button>
+                    </div>
+                  </div>
+
+                  <label class="check-row" for="page-num-skip-first">
+                    <input type="checkbox" id="page-num-skip-first" />
+                    <span>表紙（1ページ目）を除外する</span>
+                  </label>
+
+                  <div class="pn-two-col">
+                    <div class="pn-mini-field">
+                      <label for="page-num-start-page">開始ページ</label>
+                      <input type="number" id="page-num-start-page" min="1" max="9999" value="1" />
+                    </div>
+                    <div class="pn-mini-field">
+                      <label for="page-num-start-num">開始番号</label>
+                      <input type="number" id="page-num-start-num" min="0" max="9999" value="1" />
+                    </div>
+                  </div>
+
+                  <div class="slider-field">
+                    <div class="slider-label-row">
+                      <label for="page-num-size">文字サイズ</label>
+                      <span class="mono" id="page-num-size-readout">10 pt</span>
+                    </div>
+                    <input type="range" id="page-num-size" min="8" max="24" step="1" value="10" />
+                  </div>
+
+                  <div class="pn-color-row">
+                    <label for="page-num-color">文字色</label>
+                    <div class="color-swatches">
+                      <button type="button" class="swatch is-active" data-color="#1a1918" style="background:#1a1918;" aria-label="黒"></button>
+                      <button type="button" class="swatch" data-color="#57534e" style="background:#57534e;" aria-label="グレー"></button>
+                      <button type="button" class="swatch" data-color="#e5322d" style="background:#e5322d;" aria-label="赤"></button>
+                      <button type="button" class="swatch" data-color="#1d4ed8" style="background:#1d4ed8;" aria-label="青"></button>
+                      <input type="color" id="page-num-color" value="#1a1918" aria-label="自由な文字色" />
+                    </div>
+                  </div>
+
+                  <label class="check-row" for="page-num-bg">
+                    <input type="checkbox" id="page-num-bg" />
+                    <span>白背景バッジを敷く（写真上でも見やすくする）</span>
+                  </label>
+
+                  <div class="pn-two-col">
+                    <div class="slider-field">
+                      <div class="slider-label-row">
+                        <label for="page-num-margin-y">上下余白</label>
+                        <span class="mono" id="page-num-margin-y-readout">22</span>
+                      </div>
+                      <input type="range" id="page-num-margin-y" min="8" max="60" step="2" value="22" />
+                    </div>
+                    <div class="slider-field">
+                      <div class="slider-label-row">
+                        <label for="page-num-margin-x">左右余白</label>
+                        <span class="mono" id="page-num-margin-x-readout">28</span>
+                      </div>
+                      <input type="range" id="page-num-margin-x" min="8" max="60" step="2" value="28" />
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div class="option-block">
@@ -442,6 +587,87 @@
               </div>
             </figure>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: BOOKMARK EDITOR ==================== -->
+    <div class="modal-backdrop" id="bookmark-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bookmark-modal-title">
+      <div class="modal-shell bm-modal-shell">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <h2 id="bookmark-modal-title">しおり（目次）編集</h2>
+            <select id="bm-file-select" class="bm-file-select" aria-label="編集対象のPDFファイル" hidden></select>
+            <span class="compare-filename" id="bm-filename">sample.pdf</span>
+          </div>
+          <span class="count-pill mono" id="bm-active-count">0 / 0 件</span>
+          <button type="button" class="icon-btn" id="bm-close-btn" aria-label="しおり編集ウィンドウを閉じる">
+            <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M5 5l10 10M15 5 5 15"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="bm-toolbar">
+          <div class="bm-toolbar-actions">
+            <button type="button" class="btn-secondary btn-xs" id="bm-auto-gen-btn">ページ上部から自動生成</button>
+            <button type="button" class="btn-secondary btn-xs" id="bm-import-existing-btn" hidden>元のしおりを取込</button>
+            <button type="button" class="btn-ghost btn-xs" id="bm-select-all-btn">全選択</button>
+            <button type="button" class="btn-ghost btn-xs" id="bm-clear-all-btn">全解除</button>
+          </div>
+          <label class="check-row bm-open-toggle" for="bm-modal-open-outlines">
+            <input type="checkbox" id="bm-modal-open-outlines" />
+            <span>PDFを開くときにしおりを表示して開く</span>
+          </label>
+        </div>
+
+        <div class="bm-body">
+          <!-- Left: Editable Bookmark Rows -->
+          <div class="bm-list-pane">
+            <div class="bm-pane-head">
+              <span>しおり一覧（クリックで右側にページ内容を表示）</span>
+              <button type="button" class="btn-ghost btn-xs" id="bm-add-entry-btn">＋ 選択ページに追加</button>
+            </div>
+            <div class="bm-list-scroll" id="bm-list-scroll"></div>
+          </div>
+
+          <!-- Right: Page Content Inspector (copy-paste + 1-click apply + visual preview) -->
+          <div class="bm-inspector-pane">
+            <div class="bm-pane-head">
+              <span id="bm-inspector-title">P.1 のページ内容</span>
+              <button type="button" class="btn-primary btn-xs" id="bm-apply-selection-btn" title="ドラッグ選択した文字をそのまましおり名に反映">
+                選択テキストを反映
+              </button>
+            </div>
+
+            <div class="bm-inspector-scroll">
+              <div class="bm-inspector-section">
+                <div class="bm-section-label">見出し・上部候補（クリックで反映）</div>
+                <div class="bm-candidate-chips" id="bm-candidate-chips"></div>
+              </div>
+
+              <div class="bm-inspector-section">
+                <div class="bm-section-label">抽出テキスト（範囲選択してコピペ、または行ごとの「適用」をクリック）</div>
+                <div class="bm-text-lines" id="bm-text-lines"></div>
+              </div>
+
+              <div class="bm-inspector-section">
+                <div class="bm-section-label">ページプレビュー（画像内の文字確認用）</div>
+                <div class="bm-preview-wrap" id="bm-preview-wrap">
+                  <div class="bm-preview-loading" id="bm-preview-loading" hidden>
+                    <span class="spinner" aria-hidden="true"></span>
+                    <span>プレビュー生成中...</span>
+                  </div>
+                  <img id="bm-page-preview" alt="選択ページのプレビュー" hidden />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bm-footer">
+          <span class="bm-footer-note" id="bm-footer-note">しおり名は日本語（UTF-16BE）に対応しています。</span>
+          <button type="button" class="btn-primary btn-sm" id="bm-done-btn">設定を確定して閉じる</button>
         </div>
       </div>
     </div>

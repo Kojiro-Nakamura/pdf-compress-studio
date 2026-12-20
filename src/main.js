@@ -1,7 +1,7 @@
 import "./styles.css";
 import JSZip from "jszip";
 import { compressPdfInBrowser, initGhostscriptEngine, onEngineStatus } from "./engine/gs-client.js";
-import { inspectPdfBytes, isPdfHeaderValid, renderPageToDataUrl } from "./engine/pdf-analyzer.js";
+import { extractPagesAndOutlines, inspectPdfBytes, isPdfHeaderValid, renderPageToDataUrl } from "./engine/pdf-analyzer.js";
 import { generateSamplePdfBytes } from "./engine/sample-pdf.js";
 
 const PRESET_DEFAULTS = {
@@ -23,15 +23,40 @@ const PRESET_DEFAULTS = {
     strip_metadata: false,
     summary: "高い鮮明さを保ちながら構造・画像を最適化",
   },
+  none: {
+    dpi: 150,
+    jpeg_quality: 72,
+    strip_metadata: false,
+    summary: "画質を変えず、しおり・ページ番号・開く表示のみ適用",
+  },
 };
+
+function defaultPageNumbers() {
+  return {
+    enabled: false,
+    format: "{n} / {total}",
+    position: "bottom-center",
+    skipFirstPage: false,
+    startFromPage: 1,
+    startNumber: 1,
+    fontSize: 10,
+    colorHex: "#1a1918",
+    backgroundBox: false,
+    marginY: 22,
+    marginX: 28,
+  };
+}
 
 const state = {
   view: "hero", // "hero" | "workspace" | "results"
-  files: [], // { file_id, filename, bytes, password, size, pages, pageSizeLabel, imageCount, encrypted, needsPassword, thumbnailUrl, optimizationHint }
-  results: [], // { result_id, file_id, filename, output_filename, bytes, download_url, original_size, compressed_size, saved_bytes, reduction_percent, pages, engine_used, applied_dpi, applied_quality, grayscale, already_optimized, target_size_kb, target_met, elapsed_ms }
+  files: [], // { file_id, filename, bytes, password, size, pages, pageSizeLabel, imageCount, encrypted, needsPassword, thumbnailUrl, optimizationHint, extracted?, bookmarks?, existingBookmarks? }
+  results: [],
   preset: "recommended",
   targetEnabled: false,
   targetUnit: "MB",
+  bookmarksEnabled: false,
+  openMode: "keep", // "keep" | "UseOutlines" | "UseNone"
+  pageNumbers: defaultPageNumbers(),
   custom: {
     dpi: 150,
     jpeg_quality: 72,
@@ -43,6 +68,12 @@ const state = {
   },
   isCompressing: false,
   isUploading: false,
+  isExtractingBookmarks: false,
+  bmEditor: {
+    fileId: null,
+    activeIndex: 0,
+    previewCache: new Map(), // `${fileId}_${pageNum}` -> dataUrl
+  },
   compare: {
     result: null,
     srcBytes: null,
@@ -78,6 +109,28 @@ const el = {
   fileGrid: $("file-grid"),
   modeSummaryText: $("mode-summary-text"),
   presetGroup: $("preset-group"),
+  bookmarksToggle: $("bookmarks-toggle"),
+  bookmarksPanel: $("bookmarks-panel"),
+  openBookmarksModalBtn: $("open-bookmarks-modal-btn"),
+  bookmarksCountBadge: $("bookmarks-count-badge"),
+  bookmarksHintNote: $("bookmarks-hint-note"),
+  openModeSelect: $("open-mode-select"),
+  pageNumToggle: $("page-num-toggle"),
+  pageNumPanel: $("page-num-panel"),
+  pageNumExample: $("page-num-example"),
+  pageNumFormat: $("page-num-format"),
+  posPreviewPage: $("pos-preview-page"),
+  pageNumSkipFirst: $("page-num-skip-first"),
+  pageNumStartPage: $("page-num-start-page"),
+  pageNumStartNum: $("page-num-start-num"),
+  pageNumSize: $("page-num-size"),
+  pageNumSizeReadout: $("page-num-size-readout"),
+  pageNumColor: $("page-num-color"),
+  pageNumBg: $("page-num-bg"),
+  pageNumMarginY: $("page-num-margin-y"),
+  pageNumMarginYReadout: $("page-num-margin-y-readout"),
+  pageNumMarginX: $("page-num-margin-x"),
+  pageNumMarginXReadout: $("page-num-margin-x-readout"),
   targetSizeToggle: $("target-size-toggle"),
   targetSizePanel: $("target-size-panel"),
   targetSizeValue: $("target-size-value"),
@@ -137,6 +190,26 @@ const el = {
   sideBySide: $("side-by-side"),
   sideImgOriginal: $("side-img-original"),
   sideImgCompressed: $("side-img-compressed"),
+  // Bookmark modal
+  bookmarkModal: $("bookmark-modal"),
+  bmFileSelect: $("bm-file-select"),
+  bmFilename: $("bm-filename"),
+  bmActiveCount: $("bm-active-count"),
+  bmCloseBtn: $("bm-close-btn"),
+  bmAutoGenBtn: $("bm-auto-gen-btn"),
+  bmImportExistingBtn: $("bm-import-existing-btn"),
+  bmSelectAllBtn: $("bm-select-all-btn"),
+  bmClearAllBtn: $("bm-clear-all-btn"),
+  bmModalOpenOutlines: $("bm-modal-open-outlines"),
+  bmAddEntryBtn: $("bm-add-entry-btn"),
+  bmListScroll: $("bm-list-scroll"),
+  bmInspectorTitle: $("bm-inspector-title"),
+  bmApplySelectionBtn: $("bm-apply-selection-btn"),
+  bmCandidateChips: $("bm-candidate-chips"),
+  bmTextLines: $("bm-text-lines"),
+  bmPreviewLoading: $("bm-preview-loading"),
+  bmPagePreview: $("bm-page-preview"),
+  bmDoneBtn: $("bm-done-btn"),
 };
 
 function makeId() {
@@ -197,19 +270,40 @@ function getTargetSizeKb() {
   return Math.max(10, Math.round(state.targetUnit === "MB" ? raw * 1024 : raw));
 }
 
+function countActiveBookmarksForFile(file) {
+  if (!file || !Array.isArray(file.bookmarks)) return 0;
+  return file.bookmarks.filter((b) => b.enabled && String(b.title || "").trim().length > 0).length;
+}
+
+function getTotalActiveBookmarks() {
+  return state.files.reduce((sum, f) => sum + countActiveBookmarksForFile(f), 0);
+}
+
+function getPageNumberExample() {
+  const sampleTotal = state.files.length > 0 ? Math.max(1, state.files[0].pages || 3) : 3;
+  const startFrom = Math.max(state.pageNumbers.skipFirstPage ? 2 : 1, Number(state.pageNumbers.startFromPage) || 1);
+  const startNum = Math.max(0, Number(state.pageNumbers.startNumber ?? 1));
+  const totalDisp = startNum + Math.max(0, sampleTotal - startFrom);
+  const fmt = String(state.pageNumbers.format || "{n}").trim() || "{n}";
+  return fmt.replaceAll("{n}", String(startNum)).replaceAll("{total}", String(totalDisp));
+}
+
 function syncSidebarUI() {
   const isCustom = state.preset === "custom";
+  const isNone = state.preset === "none";
   document.querySelectorAll(".preset-card").forEach((card) => {
     const p = card.dataset.preset;
-    const selected = !state.targetEnabled && state.preset === p;
+    const selected = (!state.targetEnabled || isNone) && state.preset === p;
     card.classList.toggle("is-selected", selected);
     const radio = card.querySelector('input[type="radio"]');
     if (radio) radio.checked = selected;
   });
 
-  el.customActivePill.hidden = !isCustom || state.targetEnabled;
+  el.customActivePill.hidden = !isCustom || state.targetEnabled || isNone;
 
-  if (state.targetEnabled) {
+  if (isNone) {
+    el.modeSummaryText.textContent = PRESET_DEFAULTS.none.summary;
+  } else if (state.targetEnabled) {
     const kb = getTargetSizeKb();
     el.modeSummaryText.textContent = `目標 ${kb ? formatBytes(kb * 1024) : "-"} 以下に自動最適化`;
   } else if (isCustom) {
@@ -217,6 +311,42 @@ function syncSidebarUI() {
   } else {
     el.modeSummaryText.textContent = PRESET_DEFAULTS[state.preset]?.summary || "";
   }
+
+  // Bookmarks & Open Mode
+  el.bookmarksToggle.checked = state.bookmarksEnabled;
+  el.bookmarksPanel.hidden = !state.bookmarksEnabled;
+  const totalBm = getTotalActiveBookmarks();
+  el.bookmarksCountBadge.textContent = state.isExtractingBookmarks ? "解析中..." : `${totalBm}件`;
+  el.bookmarksCountBadge.classList.toggle("is-active", totalBm > 0);
+  el.openBookmarksModalBtn.disabled = state.files.filter((f) => !f.needsPassword).length === 0 || state.isExtractingBookmarks;
+  el.openModeSelect.value = state.openMode;
+  el.bmModalOpenOutlines.checked = state.openMode === "UseOutlines";
+
+  // Page numbers
+  el.pageNumToggle.checked = state.pageNumbers.enabled;
+  el.pageNumPanel.hidden = !state.pageNumbers.enabled;
+  el.pageNumFormat.value = state.pageNumbers.format;
+  el.pageNumExample.textContent = `例: ${getPageNumberExample()}`;
+  document.querySelectorAll(".pn-chip").forEach((chip) => {
+    chip.classList.toggle("is-active", chip.dataset.format === state.pageNumbers.format);
+  });
+  document.querySelectorAll(".pos-cell").forEach((cell) => {
+    cell.classList.toggle("is-active", cell.dataset.pos === state.pageNumbers.position);
+  });
+  el.pageNumSkipFirst.checked = state.pageNumbers.skipFirstPage;
+  el.pageNumStartPage.value = String(state.pageNumbers.startFromPage);
+  el.pageNumStartNum.value = String(state.pageNumbers.startNumber);
+  el.pageNumSize.value = String(state.pageNumbers.fontSize);
+  el.pageNumSizeReadout.textContent = `${state.pageNumbers.fontSize} pt`;
+  el.pageNumColor.value = state.pageNumbers.colorHex;
+  document.querySelectorAll(".swatch").forEach((sw) => {
+    sw.classList.toggle("is-active", sw.dataset.color.toLowerCase() === state.pageNumbers.colorHex.toLowerCase());
+  });
+  el.pageNumBg.checked = state.pageNumbers.backgroundBox;
+  el.pageNumMarginY.value = String(state.pageNumbers.marginY);
+  el.pageNumMarginYReadout.textContent = String(state.pageNumbers.marginY);
+  el.pageNumMarginX.value = String(state.pageNumbers.marginX);
+  el.pageNumMarginXReadout.textContent = String(state.pageNumbers.marginX);
 
   el.dpiRange.value = String(state.custom.dpi);
   el.dpiReadout.textContent = `${state.custom.dpi} DPI`;
@@ -227,8 +357,9 @@ function syncSidebarUI() {
   el.stripMetadataCheck.checked = state.custom.strip_metadata;
   el.linearizeCheck.checked = state.custom.linearize;
 
-  el.targetSizeToggle.checked = state.targetEnabled;
-  el.targetSizePanel.hidden = !state.targetEnabled;
+  el.targetSizeToggle.checked = state.targetEnabled && !isNone;
+  el.targetSizeToggle.disabled = isNone;
+  el.targetSizePanel.hidden = !state.targetEnabled || isNone;
   el.unitKbBtn.classList.toggle("is-active", state.targetUnit === "KB");
   el.unitMbBtn.classList.toggle("is-active", state.targetUnit === "MB");
 
@@ -238,20 +369,38 @@ function syncSidebarUI() {
   });
 
   const hasLocked = state.files.some((f) => f.needsPassword);
+  const hasEnhancements = state.bookmarksEnabled || state.pageNumbers.enabled || state.openMode !== "keep";
   el.lockedWarning.hidden = !hasLocked;
   el.compressBtn.disabled = state.isCompressing || state.files.length === 0 || hasLocked;
   el.headerResetBtn.disabled = state.isCompressing;
-  el.compressBtnLabel.textContent = state.files.length > 1 ? `${state.files.length} 件のPDFを圧縮する` : "PDFを圧縮する";
+
+  if (isNone) {
+    el.compressBtnLabel.textContent = state.files.length > 1
+      ? `${state.files.length} 件のPDFに加工を適用`
+      : hasEnhancements ? "しおり・ページ番号を適用する" : "PDFを出力する";
+  } else if (hasEnhancements) {
+    el.compressBtnLabel.textContent = state.files.length > 1
+      ? `${state.files.length} 件のPDFを圧縮・加工`
+      : "PDFを圧縮・加工する";
+  } else {
+    el.compressBtnLabel.textContent = state.files.length > 1
+      ? `${state.files.length} 件のPDFを圧縮する`
+      : "PDFを圧縮する";
+  }
 }
 
 function applyPreset(presetName) {
   state.preset = presetName;
-  state.targetEnabled = false;
-  const def = PRESET_DEFAULTS[presetName];
-  if (def) {
-    state.custom.dpi = def.dpi;
-    state.custom.jpeg_quality = def.jpeg_quality;
-    state.custom.strip_metadata = def.strip_metadata;
+  if (presetName === "none") {
+    state.targetEnabled = false;
+  } else {
+    state.targetEnabled = false;
+    const def = PRESET_DEFAULTS[presetName];
+    if (def) {
+      state.custom.dpi = def.dpi;
+      state.custom.jpeg_quality = def.jpeg_quality;
+      state.custom.strip_metadata = def.strip_metadata;
+    }
   }
   syncSidebarUI();
 }
@@ -297,6 +446,18 @@ function renderFileGrid() {
         ? `<span class="meta-chip">${escapeHtml(file.pageSizeLabel)}</span>`
         : "";
 
+    const activeBmCount = countActiveBookmarksForFile(file);
+    const bmButtonHtml = !file.needsPassword
+      ? `<div class="file-card-actions">
+           <button type="button" class="file-bm-btn${state.bookmarksEnabled && activeBmCount > 0 ? " has-bookmarks" : ""}" data-action="edit-bookmarks">
+             <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+               <path d="M5 3.5h10a1 1 0 0 1 1 1V17l-6-3.4L4 17V4.5a1 1 0 0 1 1-1Z"/>
+             </svg>
+             <span>${state.bookmarksEnabled && activeBmCount > 0 ? `しおり編集 (${activeBmCount}件)` : "しおりを編集"}</span>
+           </button>
+         </div>`
+      : "";
+
     const unlockHtml = file.needsPassword
       ? `<div class="unlock-box">
            <label for="pw-${escapeHtml(file.file_id)}">PDFパスワードを入力して解除</label>
@@ -325,10 +486,22 @@ function renderFileGrid() {
         </div>
         <p class="file-hint">${escapeHtml(file.optimizationHint)}</p>
         ${unlockHtml}
+        ${bmButtonHtml}
       </div>
     `;
 
     card.querySelector('[data-action="remove"]').addEventListener("click", () => removeFile(file.file_id));
+
+    const bmBtn = card.querySelector('[data-action="edit-bookmarks"]');
+    if (bmBtn) {
+      bmBtn.addEventListener("click", async () => {
+        if (!state.bookmarksEnabled) {
+          state.bookmarksEnabled = true;
+          if (state.openMode === "keep") state.openMode = "UseOutlines";
+        }
+        await openBookmarkModal(file.file_id);
+      });
+    }
 
     const unlockBtn = card.querySelector('[data-action="unlock"]');
     if (unlockBtn) {
@@ -381,6 +554,7 @@ function renderFileGrid() {
 function removeFile(fileId) {
   const target = state.files.find((f) => f.file_id === fileId);
   if (target?.thumbnailUrl) URL.revokeObjectURL(target.thumbnailUrl);
+  clearBmPreviewCacheForFile(fileId);
   state.files = state.files.filter((f) => f.file_id !== fileId);
   if (state.files.length === 0) {
     revokeResultsUrls();
@@ -391,11 +565,18 @@ function removeFile(fileId) {
   }
 }
 
+function clearBmPreviewCacheForFile(fileId) {
+  for (const key of state.bmEditor.previewCache.keys()) {
+    if (key.startsWith(`${fileId}_`)) state.bmEditor.previewCache.delete(key);
+  }
+}
+
 function clearAllFiles() {
   state.files.forEach((f) => {
     if (f.thumbnailUrl) URL.revokeObjectURL(f.thumbnailUrl);
   });
   revokeResultsUrls();
+  state.bmEditor.previewCache.clear();
   state.files = [];
   state.results = [];
   switchView("hero");
@@ -404,10 +585,12 @@ function clearAllFiles() {
 function resetApp() {
   if (state.isCompressing || state.isUploading) return;
   if (!el.compareModal.hidden) closeCompareModal();
+  if (!el.bookmarkModal.hidden) closeBookmarkModal();
   state.files.forEach((f) => {
     if (f.thumbnailUrl) URL.revokeObjectURL(f.thumbnailUrl);
   });
   revokeResultsUrls();
+  state.bmEditor.previewCache.clear();
   state.files = [];
   state.results = [];
   el.fileInput.value = "";
@@ -415,6 +598,9 @@ function resetApp() {
   state.targetEnabled = false;
   state.targetUnit = "MB";
   el.targetSizeValue.value = "1";
+  state.bookmarksEnabled = false;
+  state.openMode = "keep";
+  state.pageNumbers = defaultPageNumbers();
   state.custom = {
     dpi: 150,
     jpeg_quality: 72,
@@ -453,13 +639,14 @@ async function addLocalFiles(fileList) {
       }
       try {
         const info = await inspectPdfBytes(bytes);
-        state.files.push({
+        const rec = {
           file_id: makeId(),
           filename: f.name || "document.pdf",
           bytes,
           password: null,
           ...info,
-        });
+        };
+        state.files.push(rec);
         addedCount++;
       } catch (err) {
         showToast(`「${f.name}」の解析に失敗しました: ${err.message}`, "error", 5000);
@@ -470,6 +657,9 @@ async function addLocalFiles(fileList) {
       renderFileGrid();
       switchView("workspace");
       showToast(`${addedCount} 件のPDFを読み込みました`, "success");
+      if (state.bookmarksEnabled) {
+        await ensureAllBookmarksExtracted();
+      }
     }
   } finally {
     state.isUploading = false;
@@ -497,6 +687,9 @@ async function loadSamplePdf() {
     renderFileGrid();
     switchView("workspace");
     showToast("サンプルPDFを読み込みました", "success");
+    if (state.bookmarksEnabled) {
+      await ensureAllBookmarksExtracted();
+    }
   } catch (err) {
     showToast(`サンプルPDFの生成に失敗しました: ${err.message}`, "error", 5000);
   } finally {
@@ -510,7 +703,7 @@ async function runCompression() {
   if (state.isCompressing || state.files.length === 0) return;
 
   const targetKb = getTargetSizeKb();
-  if (state.targetEnabled && targetKb === null) {
+  if (state.preset !== "none" && state.targetEnabled && targetKb === null) {
     showToast("目標ファイルサイズに正の数値を入力してください。", "error");
     return;
   }
@@ -523,7 +716,11 @@ async function runCompression() {
   el.progressPanel.hidden = false;
   el.progressBarFill.style.width = "6%";
   el.progressPercentText.textContent = "0%";
-  el.progressStatusText.textContent = "Ghostscript WASMエンジンを準備中...";
+  el.progressStatusText.textContent = state.preset === "none" ? "加工処理を準備中..." : "Ghostscript WASMエンジンを準備中...";
+
+  if (state.bookmarksEnabled) {
+    await ensureAllBookmarksExtracted();
+  }
 
   const total = state.files.length;
   let hadError = false;
@@ -531,17 +728,35 @@ async function runCompression() {
   for (let i = 0; i < total; i++) {
     const file = state.files[i];
     const basePct = Math.round((i / total) * 100);
-    el.progressStatusText.textContent = `圧縮中 (${i + 1}/${total}): ${file.filename}`;
+    el.progressStatusText.textContent = `${state.preset === "none" ? "加工中" : "圧縮中"} (${i + 1}/${total}): ${file.filename}`;
     el.progressPercentText.textContent = `${basePct}%`;
     el.progressBarFill.style.width = `${Math.max(10, basePct + Math.round(25 / total))}%`;
+
+    const activeBookmarks =
+      state.bookmarksEnabled && Array.isArray(file.bookmarks)
+        ? file.bookmarks
+            .filter((b) => b.enabled && String(b.title || "").trim().length > 0)
+            .map((b) => ({
+              title: String(b.title).trim(),
+              pageIndex: b.pageIndex,
+              level: b.level === 2 ? 2 : 1,
+            }))
+        : null;
+
+    const enhancements = {
+      bookmarks: activeBookmarks,
+      pageNumbers: state.pageNumbers.enabled ? { ...state.pageNumbers } : null,
+      openMode: state.openMode,
+    };
 
     try {
       const res = await compressPdfInBrowser({
         bytes: file.bytes,
         preset: state.preset,
         custom: { ...state.custom },
-        targetSizeKb: targetKb,
+        targetSizeKb: state.preset === "none" ? null : targetKb,
         password: file.password,
+        enhancements,
         onProgress: (p) => {
           const inner = p.totalSteps > 0 ? p.step / p.totalSteps : 0.5;
           const pct = Math.min(99, Math.round(((i + inner * 0.9) / total) * 100));
@@ -551,7 +766,8 @@ async function runCompression() {
         },
       });
 
-      const outName = makeOutputFilename(file.filename);
+      const baseName = (file.filename || "document.pdf").replace(/\.pdf$/i, "") || "document";
+      const outName = state.preset === "none" ? `${baseName}_edited.pdf` : `${baseName}_compressed.pdf`;
       const blob = new Blob([res.bytes], { type: "application/pdf" });
       const downloadUrl = URL.createObjectURL(blob);
 
@@ -575,6 +791,9 @@ async function runCompression() {
         target_size_kb: res.targetSizeKb,
         target_met: res.targetMet,
         elapsed_ms: res.elapsedMs,
+        bookmarks_count: res.bookmarksCount || 0,
+        page_numbers_applied: res.pageNumbersApplied || 0,
+        open_mode_applied: res.openModeApplied || null,
       });
 
       const donePct = Math.round(((i + 1) / total) * 100);
@@ -586,7 +805,7 @@ async function runCompression() {
         file.needsPassword = true;
         renderFileGrid();
       }
-      showToast(err.message || `「${file.filename}」の圧縮に失敗しました。`, "error", 5200);
+      showToast(err.message || `「${file.filename}」の処理に失敗しました。`, "error", 5200);
     }
   }
 
@@ -622,13 +841,15 @@ function renderResults() {
   el.summaryReductionPct.textContent = totalSaved > 0 ? `-${totalPct.toFixed(1)}%` : "0%";
   el.summaryOriginalSize.textContent = formatBytes(totalOrig);
   el.summaryCompressedSize.textContent = formatBytes(totalComp);
-  el.summarySavedPill.textContent = totalSaved > 0 ? `${formatBytes(totalSaved)} 削減` : "すでに最適化済み";
+  el.summarySavedPill.textContent = totalSaved > 0
+    ? `${formatBytes(totalSaved)} 削減`
+    : state.preset === "none" ? "加工適用済み" : "すでに最適化済み";
 
   if (state.results.length === 1) {
-    el.resultsTitle.textContent = "PDFの圧縮が完了しました";
-    el.primaryDownloadLabel.textContent = "圧縮済みPDFをダウンロード";
+    el.resultsTitle.textContent = state.preset === "none" ? "PDFの加工が完了しました" : "PDFの圧縮が完了しました";
+    el.primaryDownloadLabel.textContent = state.preset === "none" ? "加工済みPDFをダウンロード" : "圧縮済みPDFをダウンロード";
   } else {
-    el.resultsTitle.textContent = `${state.results.length} 件のPDFの圧縮が完了しました`;
+    el.resultsTitle.textContent = `${state.results.length} 件のPDFの処理が完了しました`;
     el.primaryDownloadLabel.textContent = `まとめてZIPダウンロード (${state.results.length}件)`;
   }
 
@@ -651,6 +872,17 @@ function renderResults() {
       } else {
         badges.push(`<span class="badge-inline badge-amber">目標未達 (最小サイズで出力)</span>`);
       }
+    }
+    if (res.bookmarks_count > 0) {
+      badges.push(`<span class="badge-inline badge-green">しおり ${res.bookmarks_count}件</span>`);
+    }
+    if (res.page_numbers_applied > 0) {
+      badges.push(`<span class="badge-inline badge-neutral">ページ番号 (${res.page_numbers_applied}頁)</span>`);
+    }
+    if (res.open_mode_applied === "UseOutlines") {
+      badges.push(`<span class="badge-inline badge-neutral">しおり自動表示</span>`);
+    } else if (res.open_mode_applied === "UseNone") {
+      badges.push(`<span class="badge-inline badge-neutral">本文のみ表示</span>`);
     }
     if (res.grayscale) {
       badges.push(`<span class="badge-inline badge-neutral">グレースケール</span>`);
@@ -854,6 +1086,356 @@ function updateSplitFromPointer(clientX) {
   setSplit(pct);
 }
 
+// ==================== BOOKMARK EXTRACTION & EDITOR MODAL ====================
+function buildAutoBookmarksFromExtracted(extracted) {
+  if (!extracted || !Array.isArray(extracted.pages)) return [];
+  return extracted.pages.map((pg) => ({
+    id: makeId(),
+    enabled: true,
+    pageIndex: pg.pageNumber - 1,
+    title: pg.suggestedTitle || `ページ ${pg.pageNumber}`,
+    level: 1,
+    isExtra: false,
+  }));
+}
+
+async function ensureBookmarksExtractedForFile(file) {
+  if (!file || file.needsPassword || file.extracted) return file;
+  const extracted = await extractPagesAndOutlines(file.bytes, file.password || undefined);
+  file.extracted = extracted;
+  file.existingBookmarks = extracted.existingBookmarks || [];
+  if (!Array.isArray(file.bookmarks) || file.bookmarks.length === 0) {
+    file.bookmarks = buildAutoBookmarksFromExtracted(extracted);
+  }
+  return file;
+}
+
+async function ensureAllBookmarksExtracted() {
+  if (state.isExtractingBookmarks) return;
+  const targets = state.files.filter((f) => !f.needsPassword && !f.extracted);
+  if (targets.length === 0) return;
+
+  state.isExtractingBookmarks = true;
+  syncSidebarUI();
+  try {
+    for (const f of targets) {
+      try {
+        await ensureBookmarksExtractedForFile(f);
+      } catch (err) {
+        showToast(`「${f.filename}」のテキスト抽出に失敗しました: ${err.message}`, "error", 4500);
+      }
+    }
+  } finally {
+    state.isExtractingBookmarks = false;
+    renderFileGrid();
+    syncSidebarUI();
+  }
+}
+
+function getEditingFile() {
+  return state.files.find((f) => f.file_id === state.bmEditor.fileId) || null;
+}
+
+function updateBmModalHeaderCounts(file) {
+  const total = file?.bookmarks?.length || 0;
+  const active = countActiveBookmarksForFile(file);
+  el.bmActiveCount.textContent = `${active} / ${total} 件`;
+  el.bmImportExistingBtn.hidden = !(file?.existingBookmarks?.length > 0);
+  el.bmModalOpenOutlines.checked = state.openMode === "UseOutlines";
+}
+
+async function loadBmPagePreview(file, pageNumber) {
+  if (!file) return;
+  const key = `${file.file_id}_p${pageNumber}`;
+  if (state.bmEditor.previewCache.has(key)) {
+    el.bmPreviewLoading.hidden = true;
+    el.bmPagePreview.src = state.bmEditor.previewCache.get(key);
+    el.bmPagePreview.hidden = false;
+    return;
+  }
+
+  el.bmPreviewLoading.hidden = false;
+  el.bmPagePreview.hidden = true;
+  try {
+    const dataUrl = await renderPageToDataUrl(file.bytes, pageNumber, 110, file.password || undefined);
+    state.bmEditor.previewCache.set(key, dataUrl);
+    const curFile = getEditingFile();
+    const curEntry = curFile?.bookmarks?.[state.bmEditor.activeIndex];
+    if (curFile?.file_id === file.file_id && curEntry && curEntry.pageIndex + 1 === pageNumber) {
+      el.bmPagePreview.src = dataUrl;
+      el.bmPagePreview.hidden = false;
+    }
+  } catch {
+    el.bmPagePreview.hidden = true;
+  } finally {
+    el.bmPreviewLoading.hidden = true;
+  }
+}
+
+function applyTitleToActiveBookmark(newTitle) {
+  const file = getEditingFile();
+  if (!file || !Array.isArray(file.bookmarks)) return;
+  const idx = state.bmEditor.activeIndex;
+  const entry = file.bookmarks[idx];
+  if (!entry) return;
+  const clean = String(newTitle || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!clean) return;
+  entry.title = clean;
+  entry.enabled = true;
+
+  const input = el.bmListScroll.querySelector(`.bm-row[data-index="${idx}"] .bm-title-input`);
+  if (input) input.value = clean;
+  const cb = el.bmListScroll.querySelector(`.bm-row[data-index="${idx}"] input[type="checkbox"]`);
+  if (cb) cb.checked = true;
+  el.bmListScroll.querySelector(`.bm-row[data-index="${idx}"]`)?.classList.remove("is-disabled");
+  updateBmModalHeaderCounts(file);
+  syncSidebarUI();
+  showToast(`P.${entry.pageIndex + 1} のしおり名を更新しました`, "success", 1800);
+}
+
+function renderBmInspector(file) {
+  if (!file || !file.bookmarks?.length) {
+    el.bmInspectorTitle.textContent = "ページ内容";
+    el.bmCandidateChips.innerHTML = "";
+    el.bmTextLines.innerHTML = '<div class="bm-empty-note">しおり項目を選択してください</div>';
+    el.bmPagePreview.hidden = true;
+    return;
+  }
+
+  const idx = Math.max(0, Math.min(file.bookmarks.length - 1, state.bmEditor.activeIndex));
+  state.bmEditor.activeIndex = idx;
+  const entry = file.bookmarks[idx];
+  const pageNumber = entry.pageIndex + 1;
+  const pageInfo = file.extracted?.pages?.[entry.pageIndex] || null;
+
+  el.bmInspectorTitle.textContent = `P.${pageNumber} のページ内容`;
+
+  el.bmCandidateChips.innerHTML = "";
+  const candidates = pageInfo?.candidates || [];
+  if (candidates.length === 0) {
+    const empty = document.createElement("span");
+    empty.className = "bm-empty-note";
+    empty.style.padding = "4px 0";
+    empty.textContent = "テキスト候補なし（スキャン画像など）";
+    el.bmCandidateChips.appendChild(empty);
+  } else {
+    candidates.forEach((cand) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bm-cand-chip";
+      btn.textContent = cand;
+      btn.title = cand;
+      btn.addEventListener("click", () => applyTitleToActiveBookmark(cand));
+      el.bmCandidateChips.appendChild(btn);
+    });
+  }
+
+  el.bmTextLines.innerHTML = "";
+  const lines = pageInfo?.lines || [];
+  if (lines.length === 0) {
+    const note = document.createElement("div");
+    note.className = "bm-empty-note";
+    note.textContent = "選択可能なテキストが見つかりませんでした。下のプレビューを見ながら手入力できます。";
+    el.bmTextLines.appendChild(note);
+  } else {
+    const sizes = lines.map((l) => l.fontSize).sort((a, b) => a - b);
+    const medianSize = sizes[Math.floor(sizes.length / 2)] || 10;
+
+    lines.slice(0, 80).forEach((line) => {
+      const row = document.createElement("div");
+      row.className = "bm-line-item";
+
+      const span = document.createElement("span");
+      span.className = `bm-line-text${line.fontSize >= medianSize * 1.2 ? " is-heading" : ""}`;
+      span.textContent = line.text;
+
+      const applyBtn = document.createElement("button");
+      applyBtn.type = "button";
+      applyBtn.className = "bm-line-apply";
+      applyBtn.textContent = "適用";
+      applyBtn.addEventListener("click", () => applyTitleToActiveBookmark(line.text));
+
+      row.appendChild(span);
+      row.appendChild(applyBtn);
+      el.bmTextLines.appendChild(row);
+    });
+  }
+
+  loadBmPagePreview(file, pageNumber);
+}
+
+function selectBmRow(index, focusInput = false) {
+  const file = getEditingFile();
+  if (!file || !file.bookmarks?.length) return;
+  const clamped = Math.max(0, Math.min(file.bookmarks.length - 1, index));
+  state.bmEditor.activeIndex = clamped;
+
+  el.bmListScroll.querySelectorAll(".bm-row").forEach((row) => {
+    row.classList.toggle("is-active", Number(row.dataset.index) === clamped);
+  });
+
+  if (focusInput) {
+    const input = el.bmListScroll.querySelector(`.bm-row[data-index="${clamped}"] .bm-title-input`);
+    if (input) {
+      input.focus();
+      input.scrollIntoView({ block: "nearest" });
+    }
+  }
+  renderBmInspector(file);
+}
+
+function renderBmList(file) {
+  el.bmListScroll.innerHTML = "";
+  if (!file || !Array.isArray(file.bookmarks) || file.bookmarks.length === 0) {
+    el.bmListScroll.innerHTML = '<div class="bm-empty-note">しおり項目がありません。「ページ上部から自動生成」または「＋ 選択ページに追加」を押してください。</div>';
+    updateBmModalHeaderCounts(file);
+    renderBmInspector(file);
+    return;
+  }
+
+  file.bookmarks.forEach((entry, idx) => {
+    const row = document.createElement("div");
+    row.className = `bm-row${entry.level === 2 ? " is-level-2" : ""}${idx === state.bmEditor.activeIndex ? " is-active" : ""}${!entry.enabled ? " is-disabled" : ""}`;
+    row.dataset.index = String(idx);
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = Boolean(entry.enabled);
+    cb.setAttribute("aria-label", `P.${entry.pageIndex + 1} のしおりを有効化`);
+    cb.addEventListener("change", () => {
+      entry.enabled = cb.checked;
+      row.classList.toggle("is-disabled", !entry.enabled);
+      updateBmModalHeaderCounts(file);
+      syncSidebarUI();
+    });
+
+    const pageTag = document.createElement("span");
+    pageTag.className = "bm-page-tag";
+    pageTag.textContent = `P.${entry.pageIndex + 1}`;
+    pageTag.addEventListener("click", () => selectBmRow(idx, true));
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "bm-title-input";
+    input.value = entry.title || "";
+    input.maxLength = 100;
+    input.placeholder = `ページ ${entry.pageIndex + 1} のしおり名`;
+    input.addEventListener("focus", () => {
+      if (state.bmEditor.activeIndex !== idx) {
+        selectBmRow(idx, false);
+      }
+    });
+    input.addEventListener("input", () => {
+      entry.title = input.value;
+      updateBmModalHeaderCounts(file);
+      syncSidebarUI();
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === "ArrowDown") {
+        if (idx + 1 < file.bookmarks.length) {
+          e.preventDefault();
+          selectBmRow(idx + 1, true);
+        }
+      } else if (e.key === "ArrowUp") {
+        if (idx - 1 >= 0) {
+          e.preventDefault();
+          selectBmRow(idx - 1, true);
+        }
+      }
+    });
+
+    const levelBtn = document.createElement("button");
+    levelBtn.type = "button";
+    levelBtn.className = `bm-level-btn${entry.level === 2 ? " is-sub" : ""}`;
+    levelBtn.textContent = entry.level === 2 ? "Lv.2" : "Lv.1";
+    levelBtn.title = "階層を切替（Lv.1 大見出し / Lv.2 小見出し）";
+    levelBtn.addEventListener("click", () => {
+      entry.level = entry.level === 2 ? 1 : 2;
+      levelBtn.textContent = entry.level === 2 ? "Lv.2" : "Lv.1";
+      levelBtn.classList.toggle("is-sub", entry.level === 2);
+      row.classList.toggle("is-level-2", entry.level === 2);
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "bm-del-btn";
+    delBtn.title = "このしおり項目を削除";
+    delBtn.setAttribute("aria-label", `P.${entry.pageIndex + 1} のしおり項目を削除`);
+    delBtn.innerHTML = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>';
+    delBtn.addEventListener("click", () => {
+      file.bookmarks.splice(idx, 1);
+      if (state.bmEditor.activeIndex >= file.bookmarks.length) {
+        state.bmEditor.activeIndex = Math.max(0, file.bookmarks.length - 1);
+      }
+      renderBmList(file);
+      syncSidebarUI();
+    });
+
+    row.appendChild(cb);
+    row.appendChild(pageTag);
+    row.appendChild(input);
+    row.appendChild(levelBtn);
+    row.appendChild(delBtn);
+    el.bmListScroll.appendChild(row);
+  });
+
+  updateBmModalHeaderCounts(file);
+  renderBmInspector(file);
+}
+
+function renderBmFileSelector(unlockedFiles, selectedFileId) {
+  if (unlockedFiles.length > 1) {
+    el.bmFileSelect.hidden = false;
+    el.bmFilename.hidden = true;
+    el.bmFileSelect.innerHTML = "";
+    unlockedFiles.forEach((f) => {
+      const opt = document.createElement("option");
+      opt.value = f.file_id;
+      opt.textContent = f.filename;
+      opt.selected = f.file_id === selectedFileId;
+      el.bmFileSelect.appendChild(opt);
+    });
+  } else {
+    el.bmFileSelect.hidden = true;
+    el.bmFilename.hidden = false;
+    el.bmFilename.textContent = unlockedFiles[0]?.filename || "";
+  }
+}
+
+async function openBookmarkModal(targetFileId = null) {
+  const unlockedFiles = state.files.filter((f) => !f.needsPassword);
+  if (unlockedFiles.length === 0) {
+    showToast("先にPDFを読み込むか、パスワードを解除してください。", "info");
+    return;
+  }
+
+  const chosen = unlockedFiles.find((f) => f.file_id === targetFileId) || unlockedFiles[0];
+  state.bmEditor.fileId = chosen.file_id;
+  state.bmEditor.activeIndex = 0;
+  renderBmFileSelector(unlockedFiles, chosen.file_id);
+
+  el.bookmarkModal.hidden = false;
+  document.body.style.overflow = "hidden";
+  el.bmListScroll.innerHTML = '<div class="bm-empty-note">ページの見出しと本文を抽出しています...</div>';
+
+  try {
+    await ensureBookmarksExtractedForFile(chosen);
+    syncSidebarUI();
+    renderFileGrid();
+    renderBmList(chosen);
+    el.bmCloseBtn.focus();
+  } catch (err) {
+    el.bmListScroll.innerHTML = `<div class="bm-empty-note">テキスト抽出エラー: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function closeBookmarkModal() {
+  el.bookmarkModal.hidden = true;
+  document.body.style.overflow = "";
+  renderFileGrid();
+  syncSidebarUI();
+}
+
 // ==================== EVENT BINDINGS ====================
 function bindEvents() {
   el.brandHomeLink.addEventListener("click", (e) => {
@@ -1050,7 +1632,212 @@ function bindEvents() {
     }
   });
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !el.compareModal.hidden) closeCompareModal();
+    if (e.key === "Escape") {
+      if (!el.bookmarkModal.hidden) closeBookmarkModal();
+      else if (!el.compareModal.hidden) closeCompareModal();
+    }
+  });
+
+  // Bookmarks & Open Mode sidebar controls
+  el.bookmarksToggle.addEventListener("change", async () => {
+    state.bookmarksEnabled = el.bookmarksToggle.checked;
+    if (state.bookmarksEnabled && state.openMode === "keep") {
+      state.openMode = "UseOutlines";
+    }
+    syncSidebarUI();
+    if (state.bookmarksEnabled && state.files.some((f) => !f.needsPassword && !f.extracted)) {
+      await ensureAllBookmarksExtracted();
+      showToast("ページ上部・見出しからしおり名を自動生成しました", "success", 2800);
+    } else {
+      renderFileGrid();
+    }
+  });
+
+  el.openBookmarksModalBtn.addEventListener("click", () => openBookmarkModal());
+
+  el.openModeSelect.addEventListener("change", () => {
+    state.openMode = el.openModeSelect.value;
+    syncSidebarUI();
+  });
+
+  // Page numbers controls
+  el.pageNumToggle.addEventListener("change", () => {
+    state.pageNumbers.enabled = el.pageNumToggle.checked;
+    syncSidebarUI();
+  });
+
+  document.querySelectorAll(".pn-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.pageNumbers.format = chip.dataset.format;
+      syncSidebarUI();
+    });
+  });
+
+  el.pageNumFormat.addEventListener("input", () => {
+    state.pageNumbers.format = el.pageNumFormat.value;
+    el.pageNumExample.textContent = `例: ${getPageNumberExample()}`;
+    document.querySelectorAll(".pn-chip").forEach((chip) => {
+      chip.classList.toggle("is-active", chip.dataset.format === state.pageNumbers.format);
+    });
+  });
+
+  el.posPreviewPage.querySelectorAll(".pos-cell").forEach((cell) => {
+    cell.addEventListener("click", () => {
+      state.pageNumbers.position = cell.dataset.pos;
+      syncSidebarUI();
+    });
+  });
+
+  el.pageNumSkipFirst.addEventListener("change", () => {
+    state.pageNumbers.skipFirstPage = el.pageNumSkipFirst.checked;
+    if (state.pageNumbers.skipFirstPage && state.pageNumbers.startFromPage < 2) {
+      state.pageNumbers.startFromPage = 2;
+    } else if (!state.pageNumbers.skipFirstPage && state.pageNumbers.startFromPage === 2) {
+      state.pageNumbers.startFromPage = 1;
+    }
+    syncSidebarUI();
+  });
+
+  el.pageNumStartPage.addEventListener("input", () => {
+    const val = Math.max(1, Math.floor(Number(el.pageNumStartPage.value) || 1));
+    state.pageNumbers.startFromPage = val;
+    if (val >= 2) state.pageNumbers.skipFirstPage = true;
+    else state.pageNumbers.skipFirstPage = false;
+    el.pageNumSkipFirst.checked = state.pageNumbers.skipFirstPage;
+    el.pageNumExample.textContent = `例: ${getPageNumberExample()}`;
+  });
+
+  el.pageNumStartNum.addEventListener("input", () => {
+    state.pageNumbers.startNumber = Math.max(0, Math.floor(Number(el.pageNumStartNum.value) || 0));
+    el.pageNumExample.textContent = `例: ${getPageNumberExample()}`;
+  });
+
+  el.pageNumSize.addEventListener("input", () => {
+    state.pageNumbers.fontSize = Number(el.pageNumSize.value);
+    el.pageNumSizeReadout.textContent = `${state.pageNumbers.fontSize} pt`;
+  });
+
+  document.querySelectorAll(".swatch").forEach((sw) => {
+    sw.addEventListener("click", () => {
+      state.pageNumbers.colorHex = sw.dataset.color;
+      syncSidebarUI();
+    });
+  });
+
+  el.pageNumColor.addEventListener("input", () => {
+    state.pageNumbers.colorHex = el.pageNumColor.value;
+    document.querySelectorAll(".swatch").forEach((sw) => {
+      sw.classList.toggle("is-active", sw.dataset.color.toLowerCase() === state.pageNumbers.colorHex.toLowerCase());
+    });
+  });
+
+  el.pageNumBg.addEventListener("change", () => {
+    state.pageNumbers.backgroundBox = el.pageNumBg.checked;
+  });
+
+  el.pageNumMarginY.addEventListener("input", () => {
+    state.pageNumbers.marginY = Number(el.pageNumMarginY.value);
+    el.pageNumMarginYReadout.textContent = String(state.pageNumbers.marginY);
+  });
+
+  el.pageNumMarginX.addEventListener("input", () => {
+    state.pageNumbers.marginX = Number(el.pageNumMarginX.value);
+    el.pageNumMarginXReadout.textContent = String(state.pageNumbers.marginX);
+  });
+
+  // Bookmark Editor Modal controls
+  el.bmCloseBtn.addEventListener("click", closeBookmarkModal);
+  el.bmDoneBtn.addEventListener("click", closeBookmarkModal);
+  el.bookmarkModal.addEventListener("click", (e) => {
+    if (e.target === el.bookmarkModal) closeBookmarkModal();
+  });
+
+  el.bmFileSelect.addEventListener("change", () => {
+    openBookmarkModal(el.bmFileSelect.value);
+  });
+
+  el.bmModalOpenOutlines.addEventListener("change", () => {
+    state.openMode = el.bmModalOpenOutlines.checked ? "UseOutlines" : "keep";
+    syncSidebarUI();
+  });
+
+  el.bmAutoGenBtn.addEventListener("click", async () => {
+    const file = getEditingFile();
+    if (!file) return;
+    try {
+      file.extracted = null;
+      await ensureBookmarksExtractedForFile(file);
+      file.bookmarks = buildAutoBookmarksFromExtracted(file.extracted);
+      state.bmEditor.activeIndex = 0;
+      renderBmList(file);
+      syncSidebarUI();
+      showToast("ページ上部・見出しからしおりを再生成しました", "success", 2400);
+    } catch (err) {
+      showToast(`自動生成エラー: ${err.message}`, "error");
+    }
+  });
+
+  el.bmImportExistingBtn.addEventListener("click", () => {
+    const file = getEditingFile();
+    if (!file || !file.existingBookmarks?.length) return;
+    file.bookmarks = file.existingBookmarks.map((b) => ({
+      id: makeId(),
+      enabled: true,
+      pageIndex: b.pageIndex,
+      title: b.title,
+      level: b.level === 2 ? 2 : 1,
+      isExtra: false,
+    }));
+    state.bmEditor.activeIndex = 0;
+    renderBmList(file);
+    syncSidebarUI();
+    showToast(`元のしおり（${file.bookmarks.length}件）を取り込みました`, "success", 2400);
+  });
+
+  el.bmSelectAllBtn.addEventListener("click", () => {
+    const file = getEditingFile();
+    if (!file?.bookmarks) return;
+    file.bookmarks.forEach((b) => { b.enabled = true; });
+    renderBmList(file);
+    syncSidebarUI();
+  });
+
+  el.bmClearAllBtn.addEventListener("click", () => {
+    const file = getEditingFile();
+    if (!file?.bookmarks) return;
+    file.bookmarks.forEach((b) => { b.enabled = false; });
+    renderBmList(file);
+    syncSidebarUI();
+  });
+
+  el.bmAddEntryBtn.addEventListener("click", () => {
+    const file = getEditingFile();
+    if (!file) return;
+    if (!Array.isArray(file.bookmarks)) file.bookmarks = [];
+    const cur = file.bookmarks[state.bmEditor.activeIndex];
+    const targetPageIndex = cur ? cur.pageIndex : 0;
+    const insertAt = cur ? state.bmEditor.activeIndex + 1 : file.bookmarks.length;
+    file.bookmarks.splice(insertAt, 0, {
+      id: makeId(),
+      enabled: true,
+      pageIndex: targetPageIndex,
+      title: file.extracted?.pages?.[targetPageIndex]?.suggestedTitle || `ページ ${targetPageIndex + 1}`,
+      level: 2,
+      isExtra: true,
+    });
+    state.bmEditor.activeIndex = insertAt;
+    renderBmList(file);
+    selectBmRow(insertAt, true);
+    syncSidebarUI();
+  });
+
+  el.bmApplySelectionBtn.addEventListener("click", () => {
+    const selected = window.getSelection()?.toString()?.trim() || "";
+    if (!selected) {
+      showToast("右側の抽出テキストをドラッグ選択してから押してください", "info", 2800);
+      return;
+    }
+    applyTitleToActiveBookmark(selected);
   });
 }
 
