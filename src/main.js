@@ -110,13 +110,25 @@ const el = {
   modeSummaryText: $("mode-summary-text"),
   presetGroup: $("preset-group"),
   bookmarksToggle: $("bookmarks-toggle"),
+  bookmarksScopePill: $("bookmarks-scope-pill"),
   bookmarksPanel: $("bookmarks-panel"),
+  bmTargetFilesBox: $("bm-target-files-box"),
+  bmTargetFilesTitle: $("bm-target-files-title"),
+  bmTargetAllBtn: $("bm-target-all-btn"),
+  bmTargetNoneBtn: $("bm-target-none-btn"),
+  bmTargetFilesChips: $("bm-target-files-chips"),
   openBookmarksModalBtn: $("open-bookmarks-modal-btn"),
   bookmarksCountBadge: $("bookmarks-count-badge"),
   bookmarksHintNote: $("bookmarks-hint-note"),
   openModeSelect: $("open-mode-select"),
   pageNumToggle: $("page-num-toggle"),
+  pageNumScopePill: $("page-num-scope-pill"),
   pageNumPanel: $("page-num-panel"),
+  pnTargetFilesBox: $("pn-target-files-box"),
+  pnTargetFilesTitle: $("pn-target-files-title"),
+  pnTargetAllBtn: $("pn-target-all-btn"),
+  pnTargetNoneBtn: $("pn-target-none-btn"),
+  pnTargetFilesChips: $("pn-target-files-chips"),
   pageNumExample: $("page-num-example"),
   pageNumFormat: $("page-num-format"),
   posPreviewPage: $("pos-preview-page"),
@@ -200,7 +212,10 @@ const el = {
   bmImportExistingBtn: $("bm-import-existing-btn"),
   bmSelectAllBtn: $("bm-select-all-btn"),
   bmClearAllBtn: $("bm-clear-all-btn"),
+  bmModalFileEnableWrap: $("bm-modal-file-enable-wrap"),
+  bmModalFileEnable: $("bm-modal-file-enable"),
   bmModalOpenOutlines: $("bm-modal-open-outlines"),
+  bmBody: document.querySelector(".bm-body"),
   bmAddEntryBtn: $("bm-add-entry-btn"),
   bmListScroll: $("bm-list-scroll"),
   bmInspectorTitle: $("bm-inspector-title"),
@@ -270,22 +285,170 @@ function getTargetSizeKb() {
   return Math.max(10, Math.round(state.targetUnit === "MB" ? raw * 1024 : raw));
 }
 
+const MINI_CHECK_SVG =
+  '<svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 6.2 4.8 8.8 9.8 3.2"/></svg>';
+
 function countActiveBookmarksForFile(file) {
   if (!file || !Array.isArray(file.bookmarks)) return 0;
   return file.bookmarks.filter((b) => b.enabled && String(b.title || "").trim().length > 0).length;
 }
 
+function getEnabledBookmarkFiles() {
+  return state.files.filter((f) => !f.needsPassword && f.applyBookmarks);
+}
+
+function getEnabledPageNumFiles() {
+  return state.files.filter((f) => !f.needsPassword && f.applyPageNumbers);
+}
+
 function getTotalActiveBookmarks() {
-  return state.files.reduce((sum, f) => sum + countActiveBookmarksForFile(f), 0);
+  return getEnabledBookmarkFiles().reduce((sum, f) => sum + countActiveBookmarksForFile(f), 0);
 }
 
 function getPageNumberExample() {
-  const sampleTotal = state.files.length > 0 ? Math.max(1, state.files[0].pages || 3) : 3;
+  const refFile = state.files.find((f) => !f.needsPassword && f.applyPageNumbers) || state.files[0];
+  const sampleTotal = refFile ? Math.max(1, refFile.pages || 3) : 3;
   const startFrom = Math.max(state.pageNumbers.skipFirstPage ? 2 : 1, Number(state.pageNumbers.startFromPage) || 1);
   const startNum = Math.max(0, Number(state.pageNumbers.startNumber ?? 1));
   const totalDisp = startNum + Math.max(0, sampleTotal - startFrom);
   const fmt = String(state.pageNumbers.format || "{n}").trim() || "{n}";
   return fmt.replaceAll("{n}", String(startNum)).replaceAll("{total}", String(totalDisp));
+}
+
+function updateScopePill(pillEl, enabledCount, totalCount, show) {
+  if (!pillEl) return;
+  pillEl.hidden = !show;
+  if (!show) return;
+  pillEl.textContent = `${enabledCount}/${totalCount}件`;
+  pillEl.classList.toggle("is-partial", enabledCount > 0 && enabledCount < totalCount);
+  pillEl.classList.toggle("is-empty", enabledCount === 0);
+}
+
+function renderTargetChipList(container, titleEl, propKey, onToggle) {
+  if (!container) return;
+  const unlockedTotal = state.files.filter((f) => !f.needsPassword).length;
+  const enabledCount = state.files.filter((f) => !f.needsPassword && f[propKey]).length;
+  if (titleEl) {
+    titleEl.textContent =
+      enabledCount === 0
+        ? `適用対象（0/${unlockedTotal}件・未選択）`
+        : `適用対象（${enabledCount}/${unlockedTotal}件）`;
+  }
+  container.innerHTML = "";
+  state.files.forEach((file) => {
+    const isOn = !file.needsPassword && Boolean(file[propKey]);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `target-file-chip${isOn ? " is-on" : ""}`;
+    chip.disabled = Boolean(file.needsPassword);
+    chip.setAttribute("aria-pressed", String(isOn));
+    chip.title = file.needsPassword
+      ? `${file.filename}（パスワード解除後に選択可能）`
+      : `${file.filename}（クリックでON/OFF切替）`;
+
+    const check = document.createElement("span");
+    check.className = "file-opt-check";
+    check.innerHTML = MINI_CHECK_SVG;
+
+    const name = document.createElement("span");
+    name.className = "target-chip-name";
+    name.textContent = file.filename;
+
+    chip.appendChild(check);
+    chip.appendChild(name);
+    if (!file.needsPassword) {
+      chip.addEventListener("click", () => onToggle(file.file_id));
+    }
+    container.appendChild(chip);
+  });
+}
+
+function renderTargetFileChips() {
+  const isMulti = state.files.length > 1;
+  const unlockedTotal = state.files.filter((f) => !f.needsPassword).length;
+  const bmEnabledCount = getEnabledBookmarkFiles().length;
+  const pnEnabledCount = getEnabledPageNumFiles().length;
+
+  updateScopePill(el.bookmarksScopePill, bmEnabledCount, unlockedTotal, isMulti && state.bookmarksEnabled);
+  updateScopePill(el.pageNumScopePill, pnEnabledCount, unlockedTotal, isMulti && state.pageNumbers.enabled);
+
+  const showBmBox = isMulti && state.bookmarksEnabled;
+  const showPnBox = isMulti && state.pageNumbers.enabled;
+  el.bmTargetFilesBox.hidden = !showBmBox;
+  el.pnTargetFilesBox.hidden = !showPnBox;
+
+  if (showBmBox) {
+    renderTargetChipList(el.bmTargetFilesChips, el.bmTargetFilesTitle, "applyBookmarks", toggleFileBookmarks);
+  }
+  if (showPnBox) {
+    renderTargetChipList(el.pnTargetFilesChips, el.pnTargetFilesTitle, "applyPageNumbers", toggleFilePageNumbers);
+  }
+}
+
+async function toggleFileBookmarks(fileId) {
+  const file = state.files.find((f) => f.file_id === fileId);
+  if (!file || file.needsPassword) return;
+  const next = !file.applyBookmarks;
+  file.applyBookmarks = next;
+
+  if (next) {
+    if (!state.bookmarksEnabled) {
+      state.bookmarksEnabled = true;
+      if (state.openMode === "keep") state.openMode = "UseOutlines";
+    }
+    renderFileGrid();
+    if (!file.extracted) {
+      await ensureBookmarksExtractedForEnabledFiles();
+      if (file.extracted) {
+        showToast(`「${file.filename}」の見出しからしおり名を自動生成しました`, "success", 2600);
+      }
+    }
+  } else {
+    if (state.files.length <= 1) {
+      state.bookmarksEnabled = false;
+    }
+    renderFileGrid();
+  }
+}
+
+function toggleFilePageNumbers(fileId) {
+  const file = state.files.find((f) => f.file_id === fileId);
+  if (!file || file.needsPassword) return;
+  const next = !file.applyPageNumbers;
+  file.applyPageNumbers = next;
+
+  if (next) {
+    if (!state.pageNumbers.enabled) {
+      state.pageNumbers.enabled = true;
+    }
+  } else if (state.files.length <= 1) {
+    state.pageNumbers.enabled = false;
+  }
+  renderFileGrid();
+}
+
+async function setAllFilesBookmarks(enabled) {
+  state.files.forEach((f) => {
+    if (!f.needsPassword) f.applyBookmarks = enabled;
+  });
+  if (enabled && !state.bookmarksEnabled) {
+    state.bookmarksEnabled = true;
+    if (state.openMode === "keep") state.openMode = "UseOutlines";
+  }
+  renderFileGrid();
+  if (enabled) {
+    await ensureBookmarksExtractedForEnabledFiles();
+  }
+}
+
+function setAllFilesPageNumbers(enabled) {
+  state.files.forEach((f) => {
+    if (!f.needsPassword) f.applyPageNumbers = enabled;
+  });
+  if (enabled && !state.pageNumbers.enabled) {
+    state.pageNumbers.enabled = true;
+  }
+  renderFileGrid();
 }
 
 function syncSidebarUI() {
@@ -348,6 +511,8 @@ function syncSidebarUI() {
   el.pageNumMarginX.value = String(state.pageNumbers.marginX);
   el.pageNumMarginXReadout.textContent = String(state.pageNumbers.marginX);
 
+  renderTargetFileChips();
+
   el.dpiRange.value = String(state.custom.dpi);
   el.dpiReadout.textContent = `${state.custom.dpi} DPI`;
   el.qualityRange.value = String(state.custom.jpeg_quality);
@@ -369,7 +534,9 @@ function syncSidebarUI() {
   });
 
   const hasLocked = state.files.some((f) => f.needsPassword);
-  const hasEnhancements = state.bookmarksEnabled || state.pageNumbers.enabled || state.openMode !== "keep";
+  const hasAnyBookmarks = state.bookmarksEnabled && getEnabledBookmarkFiles().length > 0;
+  const hasAnyPageNumbers = state.pageNumbers.enabled && getEnabledPageNumFiles().length > 0;
+  const hasEnhancements = hasAnyBookmarks || hasAnyPageNumbers || state.openMode !== "keep";
   el.lockedWarning.hidden = !hasLocked;
   el.compressBtn.disabled = state.isCompressing || state.files.length === 0 || hasLocked;
   el.headerResetBtn.disabled = state.isCompressing;
@@ -411,9 +578,12 @@ function markCustomChanged() {
 }
 
 function renderFileGrid() {
+  const prevScrollTop = el.fileGrid.scrollTop;
   const totalBytes = state.files.reduce((sum, f) => sum + (f.size || 0), 0);
+  const isMulti = state.files.length > 1;
   el.fileCountPill.textContent = `${state.files.length} 件`;
   el.totalUploadSize.textContent = `合計 ${formatBytes(totalBytes)}`;
+  el.fileGrid.classList.toggle("is-multi", isMulti);
   el.fileGrid.innerHTML = "";
 
   state.files.forEach((file) => {
@@ -425,18 +595,18 @@ function renderFileGrid() {
       ? `<img src="${escapeHtml(file.thumbnailUrl)}" alt="${escapeHtml(file.filename)} の1ページ目プレビュー" loading="lazy" />`
       : file.needsPassword
         ? `<div class="thumb-placeholder">
-             <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#d97706" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#d97706" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                <rect x="4" y="11" width="16" height="10" rx="2"/>
                <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
              </svg>
-             <span>パスワード保護</span>
+             ${isMulti ? "" : "<span>パスワード保護</span>"}
            </div>`
         : `<div class="thumb-placeholder">
-             <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6">
+             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6">
                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/>
                <path d="M14 2v6h6"/>
              </svg>
-             <span>プレビューなし</span>
+             ${isMulti ? "" : "<span>プレビューなし</span>"}
            </div>`;
 
     const imgBadge = file.imageCount > 0 ? `<span class="meta-chip is-dpi">画像 ${file.imageCount}点</span>` : "";
@@ -446,14 +616,27 @@ function renderFileGrid() {
         ? `<span class="meta-chip">${escapeHtml(file.pageSizeLabel)}</span>`
         : "";
 
+    const bmOn = state.bookmarksEnabled && Boolean(file.applyBookmarks);
+    const pnOn = state.pageNumbers.enabled && Boolean(file.applyPageNumbers);
     const activeBmCount = countActiveBookmarksForFile(file);
+    const bmToggleLabel = bmOn && activeBmCount > 0 ? `しおり (${activeBmCount})` : "しおり";
     const bmButtonHtml = !file.needsPassword
       ? `<div class="file-card-actions">
-           <button type="button" class="file-bm-btn${state.bookmarksEnabled && activeBmCount > 0 ? " has-bookmarks" : ""}" data-action="edit-bookmarks">
+           <div class="file-opt-toggles" role="group" aria-label="${escapeHtml(file.filename)} の適用オプション">
+             <button type="button" class="file-opt-chip${bmOn ? " is-on" : ""}" data-action="toggle-bookmarks" aria-pressed="${String(bmOn)}" title="このPDFにしおりを付けるか切替">
+               <span class="file-opt-check">${MINI_CHECK_SVG}</span>
+               <span>${bmToggleLabel}</span>
+             </button>
+             <button type="button" class="file-opt-chip${pnOn ? " is-on" : ""}" data-action="toggle-page-numbers" aria-pressed="${String(pnOn)}" title="このPDFにページ番号を付けるか切替">
+               <span class="file-opt-check">${MINI_CHECK_SVG}</span>
+               <span>ページ番号</span>
+             </button>
+           </div>
+           <button type="button" class="file-bm-btn${bmOn && activeBmCount > 0 ? " has-bookmarks" : ""}" data-action="edit-bookmarks">
              <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                <path d="M5 3.5h10a1 1 0 0 1 1 1V17l-6-3.4L4 17V4.5a1 1 0 0 1 1-1Z"/>
              </svg>
-             <span>${state.bookmarksEnabled && activeBmCount > 0 ? `しおり編集 (${activeBmCount}件)` : "しおりを編集"}</span>
+             <span>${bmOn && activeBmCount > 0 ? `しおり内容を編集 (${activeBmCount}件)` : "しおり内容を編集"}</span>
            </button>
          </div>`
       : "";
@@ -471,30 +654,43 @@ function renderFileGrid() {
 
     card.innerHTML = `
       <button type="button" class="file-remove-btn" data-action="remove" aria-label="${escapeHtml(file.filename)} を削除" title="削除">
-        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M5 5l10 10M15 5 5 15"/>
         </svg>
       </button>
-      <div class="file-thumb-wrap">${thumbHtml}</div>
-      <div class="file-card-body">
-        <h3 class="file-card-name" title="${escapeHtml(file.filename)}">${escapeHtml(file.filename)}</h3>
-        <div class="file-meta-row">
-          <span class="meta-chip is-strong">${formatBytes(file.size)}</span>
-          ${pagesBadge}
-          ${sizeLabelBadge}
-          ${imgBadge}
+      <div class="file-card-head">
+        <div class="file-thumb-wrap">${thumbHtml}</div>
+        <div class="file-card-body">
+          <h3 class="file-card-name" title="${escapeHtml(file.filename)}">${escapeHtml(file.filename)}</h3>
+          <div class="file-meta-row">
+            <span class="meta-chip is-strong">${formatBytes(file.size)}</span>
+            ${pagesBadge}
+            ${sizeLabelBadge}
+            ${imgBadge}
+          </div>
+          <p class="file-hint">${escapeHtml(file.optimizationHint)}</p>
+          ${isMulti ? "" : `${unlockHtml}${bmButtonHtml}`}
         </div>
-        <p class="file-hint">${escapeHtml(file.optimizationHint)}</p>
-        ${unlockHtml}
-        ${bmButtonHtml}
       </div>
+      ${isMulti ? `<div class="file-card-extra">${unlockHtml}${bmButtonHtml}</div>` : ""}
     `;
 
     card.querySelector('[data-action="remove"]').addEventListener("click", () => removeFile(file.file_id));
 
+    const toggleBmBtn = card.querySelector('[data-action="toggle-bookmarks"]');
+    if (toggleBmBtn) {
+      toggleBmBtn.addEventListener("click", () => toggleFileBookmarks(file.file_id));
+    }
+
+    const togglePnBtn = card.querySelector('[data-action="toggle-page-numbers"]');
+    if (togglePnBtn) {
+      togglePnBtn.addEventListener("click", () => toggleFilePageNumbers(file.file_id));
+    }
+
     const bmBtn = card.querySelector('[data-action="edit-bookmarks"]');
     if (bmBtn) {
       bmBtn.addEventListener("click", async () => {
+        file.applyBookmarks = true;
         if (!state.bookmarksEnabled) {
           state.bookmarksEnabled = true;
           if (state.openMode === "keep") state.openMode = "UseOutlines";
@@ -518,6 +714,9 @@ function renderFileGrid() {
           }
           if (file.thumbnailUrl) URL.revokeObjectURL(file.thumbnailUrl);
           Object.assign(file, info, { password: pw });
+          if (state.bookmarksEnabled && file.applyBookmarks && !file.extracted) {
+            await ensureBookmarksExtractedForFile(file);
+          }
           renderFileGrid();
           showToast(`「${file.filename}」のロックを解除しました`, "success");
         } catch (err) {
@@ -540,7 +739,7 @@ function renderFileGrid() {
   addCard.className = "add-more-card";
   addCard.id = "add-more-files-card";
   addCard.innerHTML = `
-    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
       <path d="M12 5v14M5 12h14"/>
     </svg>
     <span>PDFファイルを追加</span>
@@ -548,6 +747,7 @@ function renderFileGrid() {
   addCard.addEventListener("click", () => el.fileInput.click());
   el.fileGrid.appendChild(addCard);
 
+  el.fileGrid.scrollTop = prevScrollTop;
   syncSidebarUI();
 }
 
@@ -561,6 +761,10 @@ function removeFile(fileId) {
     state.results = [];
     switchView("hero");
   } else {
+    if (state.files.length === 1) {
+      state.bookmarksEnabled = Boolean(state.files[0].applyBookmarks);
+      state.pageNumbers.enabled = Boolean(state.files[0].applyPageNumbers);
+    }
     renderFileGrid();
   }
 }
@@ -644,6 +848,8 @@ async function addLocalFiles(fileList) {
           filename: f.name || "document.pdf",
           bytes,
           password: null,
+          applyBookmarks: Boolean(state.bookmarksEnabled),
+          applyPageNumbers: Boolean(state.pageNumbers.enabled),
           ...info,
         };
         state.files.push(rec);
@@ -658,7 +864,7 @@ async function addLocalFiles(fileList) {
       switchView("workspace");
       showToast(`${addedCount} 件のPDFを読み込みました`, "success");
       if (state.bookmarksEnabled) {
-        await ensureAllBookmarksExtracted();
+        await ensureBookmarksExtractedForEnabledFiles();
       }
     }
   } finally {
@@ -682,13 +888,15 @@ async function loadSamplePdf() {
       filename: "サンプル資料_年次レポート2026.pdf",
       bytes,
       password: null,
+      applyBookmarks: Boolean(state.bookmarksEnabled),
+      applyPageNumbers: Boolean(state.pageNumbers.enabled),
       ...info,
     });
     renderFileGrid();
     switchView("workspace");
     showToast("サンプルPDFを読み込みました", "success");
     if (state.bookmarksEnabled) {
-      await ensureAllBookmarksExtracted();
+      await ensureBookmarksExtractedForEnabledFiles();
     }
   } catch (err) {
     showToast(`サンプルPDFの生成に失敗しました: ${err.message}`, "error", 5000);
@@ -719,7 +927,7 @@ async function runCompression() {
   el.progressStatusText.textContent = state.preset === "none" ? "加工処理を準備中..." : "Ghostscript WASMエンジンを準備中...";
 
   if (state.bookmarksEnabled) {
-    await ensureAllBookmarksExtracted();
+    await ensureBookmarksExtractedForEnabledFiles();
   }
 
   const total = state.files.length;
@@ -732,8 +940,11 @@ async function runCompression() {
     el.progressPercentText.textContent = `${basePct}%`;
     el.progressBarFill.style.width = `${Math.max(10, basePct + Math.round(25 / total))}%`;
 
+    const applyBm = Boolean(state.bookmarksEnabled && file.applyBookmarks);
+    const applyPn = Boolean(state.pageNumbers.enabled && file.applyPageNumbers);
+
     const activeBookmarks =
-      state.bookmarksEnabled && Array.isArray(file.bookmarks)
+      applyBm && Array.isArray(file.bookmarks)
         ? file.bookmarks
             .filter((b) => b.enabled && String(b.title || "").trim().length > 0)
             .map((b) => ({
@@ -743,10 +954,13 @@ async function runCompression() {
             }))
         : null;
 
+    const effectiveOpenMode =
+      state.openMode === "UseOutlines" && state.bookmarksEnabled && !applyBm ? "keep" : state.openMode;
+
     const enhancements = {
-      bookmarks: activeBookmarks,
-      pageNumbers: state.pageNumbers.enabled ? { ...state.pageNumbers } : null,
-      openMode: state.openMode,
+      bookmarks: activeBookmarks && activeBookmarks.length > 0 ? activeBookmarks : null,
+      pageNumbers: applyPn ? { ...state.pageNumbers, enabled: true } : null,
+      openMode: effectiveOpenMode,
     };
 
     try {
@@ -1134,15 +1348,22 @@ async function ensureBookmarksExtractedForFile(file) {
   return file;
 }
 
-async function ensureAllBookmarksExtracted() {
+async function ensureBookmarksExtractedForEnabledFiles() {
   if (state.isExtractingBookmarks) return;
-  const targets = state.files.filter((f) => !f.needsPassword && !f.extracted);
-  if (targets.length === 0) return;
+  const attempted = new Set();
+  const hasNext = () =>
+    state.files.some((f) => !f.needsPassword && f.applyBookmarks && !f.extracted && !attempted.has(f.file_id));
+  if (!hasNext()) return;
 
   state.isExtractingBookmarks = true;
   syncSidebarUI();
   try {
-    for (const f of targets) {
+    while (hasNext()) {
+      const f = state.files.find(
+        (item) => !item.needsPassword && item.applyBookmarks && !item.extracted && !attempted.has(item.file_id)
+      );
+      if (!f) break;
+      attempted.add(f.file_id);
       try {
         await ensureBookmarksExtractedForFile(f);
       } catch (err) {
@@ -1166,6 +1387,22 @@ function updateBmModalHeaderCounts(file) {
   el.bmActiveCount.textContent = `${active} / ${total} 件`;
   el.bmImportExistingBtn.hidden = !(file?.existingBookmarks?.length > 0);
   el.bmModalOpenOutlines.checked = state.openMode === "UseOutlines";
+  el.bmModalFileEnableWrap.hidden = state.files.length <= 1;
+  el.bmModalFileEnable.checked = Boolean(file?.applyBookmarks);
+  el.bmBody?.classList.toggle("is-file-disabled", Boolean(file && !file.applyBookmarks));
+}
+
+function ensureFileBookmarksEnabledFromModal(file) {
+  if (!file || file.applyBookmarks) return;
+  file.applyBookmarks = true;
+  if (!state.bookmarksEnabled) {
+    state.bookmarksEnabled = true;
+    if (state.openMode === "keep") state.openMode = "UseOutlines";
+  }
+  const unlockedFiles = state.files.filter((f) => !f.needsPassword);
+  renderBmFileSelector(unlockedFiles, file.file_id);
+  updateBmModalHeaderCounts(file);
+  renderFileGrid();
 }
 
 async function loadBmPagePreview(file, pageNumber) {
@@ -1206,6 +1443,7 @@ function applyTitleToActiveBookmark(newTitle) {
   if (!clean) return;
   entry.title = clean;
   entry.enabled = true;
+  ensureFileBookmarksEnabledFromModal(file);
 
   const input = el.bmListScroll.querySelector(`.bm-row[data-index="${idx}"] .bm-title-input`);
   if (input) input.value = clean;
@@ -1328,6 +1566,7 @@ function renderBmList(file) {
     cb.setAttribute("aria-label", `P.${entry.pageIndex + 1} のしおりを有効化`);
     cb.addEventListener("change", () => {
       entry.enabled = cb.checked;
+      if (cb.checked) ensureFileBookmarksEnabledFromModal(file);
       row.classList.toggle("is-disabled", !entry.enabled);
       updateBmModalHeaderCounts(file);
       syncSidebarUI();
@@ -1415,7 +1654,7 @@ function renderBmFileSelector(unlockedFiles, selectedFileId) {
     unlockedFiles.forEach((f) => {
       const opt = document.createElement("option");
       opt.value = f.file_id;
-      opt.textContent = f.filename;
+      opt.textContent = `${f.applyBookmarks ? "✓ " : "− "}${f.filename}${f.applyBookmarks ? "" : "（OFF）"}`;
       opt.selected = f.file_id === selectedFileId;
       el.bmFileSelect.appendChild(opt);
     });
@@ -1433,7 +1672,10 @@ async function openBookmarkModal(targetFileId = null) {
     return;
   }
 
-  const chosen = unlockedFiles.find((f) => f.file_id === targetFileId) || unlockedFiles[0];
+  const chosen =
+    unlockedFiles.find((f) => f.file_id === targetFileId) ||
+    unlockedFiles.find((f) => f.applyBookmarks) ||
+    unlockedFiles[0];
   state.bmEditor.fileId = chosen.file_id;
   state.bmEditor.activeIndex = 0;
   renderBmFileSelector(unlockedFiles, chosen.file_id);
@@ -1663,18 +1905,23 @@ function bindEvents() {
 
   // Bookmarks & Open Mode sidebar controls
   el.bookmarksToggle.addEventListener("change", async () => {
-    state.bookmarksEnabled = el.bookmarksToggle.checked;
-    if (state.bookmarksEnabled && state.openMode === "keep") {
+    const checked = el.bookmarksToggle.checked;
+    state.bookmarksEnabled = checked;
+    state.files.forEach((f) => {
+      if (!f.needsPassword) f.applyBookmarks = checked;
+    });
+    if (checked && state.openMode === "keep") {
       state.openMode = "UseOutlines";
     }
-    syncSidebarUI();
-    if (state.bookmarksEnabled && state.files.some((f) => !f.needsPassword && !f.extracted)) {
-      await ensureAllBookmarksExtracted();
+    renderFileGrid();
+    if (checked && state.files.some((f) => !f.needsPassword && !f.extracted)) {
+      await ensureBookmarksExtractedForEnabledFiles();
       showToast("ページ上部・見出しからしおり名を自動生成しました", "success", 2800);
-    } else {
-      renderFileGrid();
     }
   });
+
+  el.bmTargetAllBtn.addEventListener("click", () => setAllFilesBookmarks(true));
+  el.bmTargetNoneBtn.addEventListener("click", () => setAllFilesBookmarks(false));
 
   el.openBookmarksModalBtn.addEventListener("click", () => openBookmarkModal());
 
@@ -1685,9 +1932,16 @@ function bindEvents() {
 
   // Page numbers controls
   el.pageNumToggle.addEventListener("change", () => {
-    state.pageNumbers.enabled = el.pageNumToggle.checked;
-    syncSidebarUI();
+    const checked = el.pageNumToggle.checked;
+    state.pageNumbers.enabled = checked;
+    state.files.forEach((f) => {
+      if (!f.needsPassword) f.applyPageNumbers = checked;
+    });
+    renderFileGrid();
   });
+
+  el.pnTargetAllBtn.addEventListener("click", () => setAllFilesPageNumbers(true));
+  el.pnTargetNoneBtn.addEventListener("click", () => setAllFilesPageNumbers(false));
 
   document.querySelectorAll(".pn-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
@@ -1779,6 +2033,20 @@ function bindEvents() {
     openBookmarkModal(el.bmFileSelect.value);
   });
 
+  el.bmModalFileEnable.addEventListener("change", () => {
+    const file = getEditingFile();
+    if (!file) return;
+    file.applyBookmarks = el.bmModalFileEnable.checked;
+    if (file.applyBookmarks && !state.bookmarksEnabled) {
+      state.bookmarksEnabled = true;
+      if (state.openMode === "keep") state.openMode = "UseOutlines";
+    }
+    const unlockedFiles = state.files.filter((f) => !f.needsPassword);
+    renderBmFileSelector(unlockedFiles, file.file_id);
+    updateBmModalHeaderCounts(file);
+    renderFileGrid();
+  });
+
   el.bmModalOpenOutlines.addEventListener("change", () => {
     state.openMode = el.bmModalOpenOutlines.checked ? "UseOutlines" : "keep";
     syncSidebarUI();
@@ -1791,6 +2059,7 @@ function bindEvents() {
       file.extracted = null;
       await ensureBookmarksExtractedForFile(file);
       file.bookmarks = buildAutoBookmarksFromExtracted(file.extracted);
+      ensureFileBookmarksEnabledFromModal(file);
       state.bmEditor.activeIndex = 0;
       renderBmList(file);
       syncSidebarUI();
@@ -1811,6 +2080,7 @@ function bindEvents() {
       level: b.level === 2 ? 2 : 1,
       isExtra: false,
     }));
+    ensureFileBookmarksEnabledFromModal(file);
     state.bmEditor.activeIndex = 0;
     renderBmList(file);
     syncSidebarUI();
@@ -1821,6 +2091,7 @@ function bindEvents() {
     const file = getEditingFile();
     if (!file?.bookmarks) return;
     file.bookmarks.forEach((b) => { b.enabled = true; });
+    ensureFileBookmarksEnabledFromModal(file);
     renderBmList(file);
     syncSidebarUI();
   });
@@ -1848,6 +2119,7 @@ function bindEvents() {
       level: 2,
       isExtra: true,
     });
+    ensureFileBookmarksEnabledFromModal(file);
     state.bmEditor.activeIndex = insertAt;
     renderBmList(file);
     selectBmRow(insertAt, true);

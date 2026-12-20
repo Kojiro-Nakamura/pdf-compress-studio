@@ -170,7 +170,7 @@
           <div class="studio-panel studio-files-panel">
             <div class="studio-panel-head">
               <h2>ファイル一覧</h2>
-              <span class="studio-panel-sub">クリックしてしおり編集も可</span>
+              <span class="studio-panel-sub">個別ON/OFF・編集</span>
             </div>
             <div class="file-grid" id="file-grid" aria-live="polite"></div>
           </div>
@@ -332,7 +332,7 @@
               <div class="enhance-top-row">
                 <label class="toggle-row" for="bookmarks-toggle">
                   <span>
-                    <strong>しおり（目次）を付ける</strong>
+                    <strong>しおり（目次）を付ける <span class="scope-pill" id="bookmarks-scope-pill" hidden></span></strong>
                     <small>ページ上部・見出しから自動抽出して作成</small>
                   </span>
                   <input type="checkbox" id="bookmarks-toggle" class="switch-input" />
@@ -350,6 +350,17 @@
               </div>
 
               <div class="sub-panel" id="bookmarks-panel" hidden>
+                <div class="target-files-box" id="bm-target-files-box" hidden>
+                  <div class="target-files-head">
+                    <span class="target-files-title" id="bm-target-files-title">適用対象（0/0）</span>
+                    <div class="target-files-actions">
+                      <button type="button" class="mini-link-btn" id="bm-target-all-btn">すべてON</button>
+                      <button type="button" class="mini-link-btn" id="bm-target-none-btn">すべてOFF</button>
+                    </div>
+                  </div>
+                  <div class="target-files-chips" id="bm-target-files-chips" role="group" aria-label="しおりを適用するPDFファイル"></div>
+                </div>
+
                 <button type="button" class="btn-secondary btn-sm btn-full" id="open-bookmarks-modal-btn">
                   <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M5 3.5h10a1 1 0 0 1 1 1V17l-6-3.4L4 17V4.5a1 1 0 0 1 1-1Z"/>
@@ -367,7 +378,7 @@
             <div class="option-block" id="page-num-option-block">
               <label class="toggle-row" for="page-num-toggle">
                 <span>
-                  <strong>ページ番号を追加</strong>
+                  <strong>ページ番号を追加 <span class="scope-pill" id="page-num-scope-pill" hidden></span></strong>
                   <small>形式・位置・開始番号・余白を自由に調整</small>
                 </span>
                 <input type="checkbox" id="page-num-toggle" class="switch-input" />
@@ -375,6 +386,17 @@
               </label>
 
               <div class="sub-panel" id="page-num-panel" hidden>
+                <div class="target-files-box" id="pn-target-files-box" hidden>
+                  <div class="target-files-head">
+                    <span class="target-files-title" id="pn-target-files-title">適用対象（0/0）</span>
+                    <div class="target-files-actions">
+                      <button type="button" class="mini-link-btn" id="pn-target-all-btn">すべてON</button>
+                      <button type="button" class="mini-link-btn" id="pn-target-none-btn">すべてOFF</button>
+                    </div>
+                  </div>
+                  <div class="target-files-chips" id="pn-target-files-chips" role="group" aria-label="ページ番号を適用するPDFファイル"></div>
+                </div>
+
                 <div class="pn-wide-grid">
                   <!-- Left column: Format & Numbering -->
                   <div class="pn-col">
@@ -504,7 +526,10 @@
                 <span id="primary-download-label">圧縮済みPDFをダウンロード</span>
               </button>
               <button type="button" class="btn-secondary" id="recompress-btn">
-                設定を変えて再圧縮
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12.5 5 7.5 10l5 5"/>
+                </svg>
+                <span>前の画面に戻る</span>
               </button>
               <button type="button" class="btn-ghost" id="new-upload-btn">
                 新しいPDFを圧縮
@@ -634,10 +659,16 @@
             <button type="button" class="btn-ghost btn-xs" id="bm-select-all-btn">全選択</button>
             <button type="button" class="btn-ghost btn-xs" id="bm-clear-all-btn">全解除</button>
           </div>
-          <label class="check-row bm-open-toggle" for="bm-modal-open-outlines">
-            <input type="checkbox" id="bm-modal-open-outlines" />
-            <span>PDFを開くときにしおりを表示して開く</span>
-          </label>
+          <div class="bm-toolbar-toggles">
+            <label class="check-row bm-open-toggle" id="bm-modal-file-enable-wrap" for="bm-modal-file-enable" hidden>
+              <input type="checkbox" id="bm-modal-file-enable" />
+              <span>このファイルにしおりを付ける</span>
+            </label>
+            <label class="check-row bm-open-toggle" for="bm-modal-open-outlines">
+              <input type="checkbox" id="bm-modal-open-outlines" />
+              <span>PDFを開くときにしおりを表示して開く</span>
+            </label>
+          </div>
         </div>
 
         <div class="bm-body">
