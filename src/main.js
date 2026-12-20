@@ -1060,8 +1060,19 @@ function renderResults() {
     : state.preset === "none" ? "加工適用済み" : "すでに最適化済み";
 
   if (state.results.length === 1) {
-    el.resultsTitle.textContent = state.preset === "none" ? "PDFの加工が完了しました" : "PDFの圧縮が完了しました";
-    el.primaryDownloadLabel.textContent = state.preset === "none" ? "加工済みPDFをダウンロード" : "圧縮済みPDFをダウンロード";
+    const single = state.results[0];
+    const hadEnhancements =
+      single.bookmarks_count > 0 || single.page_numbers_applied > 0 || Boolean(single.open_mode_applied);
+    if (state.preset === "none") {
+      el.resultsTitle.textContent = "PDFの加工が完了しました";
+      el.primaryDownloadLabel.textContent = "加工済みPDFをダウンロード";
+    } else if (hadEnhancements) {
+      el.resultsTitle.textContent = "PDFの圧縮・加工が完了しました";
+      el.primaryDownloadLabel.textContent = "処理済みPDFをダウンロード";
+    } else {
+      el.resultsTitle.textContent = "PDFの圧縮が完了しました";
+      el.primaryDownloadLabel.textContent = "圧縮済みPDFをダウンロード";
+    }
   } else {
     el.resultsTitle.textContent = `${state.results.length} 件のPDFの処理が完了しました`;
     el.primaryDownloadLabel.textContent = `まとめてZIPダウンロード (${state.results.length}件)`;
@@ -1201,7 +1212,7 @@ async function triggerPrimaryDownload() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "compressed_pdfs.zip";
+    a.download = state.preset === "none" ? "processed_pdfs.zip" : "compressed_pdfs.zip";
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -2141,7 +2152,7 @@ onEngineStatus((status, detail) => {
   el.engineStatus.classList.remove("is-ready", "is-error");
   if (status === "ready") {
     el.engineStatus.classList.add("is-ready");
-    el.engineStatusText.textContent = detail ? `圧縮エンジン準備完了 (${detail})` : "圧縮エンジン準備完了";
+    el.engineStatusText.textContent = detail ? `エンジン準備完了 (${detail})` : "エンジン準備完了";
   } else if (status === "error") {
     el.engineStatus.classList.add("is-error");
     el.engineStatusText.textContent = "WASM読込エラー";

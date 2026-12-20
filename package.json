@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "iLovePDF風の高圧縮PDFツール（Ghostscript WASM搭載・完全ブラウザ完結・サーバー送信なし）",
+  "description": "完全ブラウザ完結のPDFスタジオ（Ghostscript WASM圧縮・しおり自動作成＆編集・ページ番号追加・前後比較）",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "prepare-vendor": "node scripts/copy-vendor.mjs",

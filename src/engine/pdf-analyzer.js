@@ -89,7 +89,7 @@ export async function inspectPdfBytes(uint8Array, password = undefined) {
         encrypted: true,
         needsPassword: true,
         thumbnailUrl: null,
-        optimizationHint: "パスワードで保護されています — 解除後に解析・圧縮できます",
+        optimizationHint: "パスワードで保護されています — 解除後に解析・処理できます",
       };
     }
     throw err;

@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none';" />
-  <title>PDF圧縮スタジオ — ブラウザ完結・画質を保ってPDFを大幅圧縮</title>
-  <meta name="description" content="Ghostscript 10 WebAssembly搭載。ファイルは外部サーバーに送信されずブラウザ内で安全に圧縮。極限・推奨・低圧縮プリセット、目標ファイルサイズ指定、圧縮前後の画質比較プレビューに対応。" />
+  <title>PDFスタジオ — 圧縮・しおり・ページ番号をブラウザ完結で一括加工</title>
+  <meta name="description" content="完全ブラウザ完結・サーバー送信なしのPDFツール。Ghostscript 10 WebAssemblyによる大幅圧縮に加え、ページ上部からのしおり（目次）自動作成・編集、自由なページ番号追加、処理前後の比較プレビューに対応。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23E5322D'/%3E%3Cpath d='M16 8v12m0 0-5-5m5 5 5-5M9 23h14' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,7 +16,7 @@
     <!-- Top Header -->
     <header class="site-header" id="site-header">
       <div class="header-inner">
-        <a href="#top" class="brand" id="brand-home-link" aria-label="PDF圧縮スタジオ ホーム">
+        <a href="#top" class="brand" id="brand-home-link" aria-label="PDFスタジオ ホーム">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
               <path d="M7 3.5h9.2L22 9.3v15.2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 6 24.5V5a1.5 1.5 0 0 1 1-1.5Z" fill="#fff" fill-opacity="0.22" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
@@ -25,8 +25,8 @@
             </svg>
           </span>
           <span class="brand-text">
-            <span class="brand-name">PDF圧縮スタジオ</span>
-            <span class="brand-sub">Ghostscript WASM ・ ブラウザ完結</span>
+            <span class="brand-name">PDFスタジオ</span>
+            <span class="brand-sub">圧縮・しおり・ページ番号 ・ ブラウザ完結</span>
           </span>
         </a>
 
@@ -41,7 +41,7 @@
             </svg>
             <span>ファイル追加</span>
           </button>
-          <button type="button" class="btn-reset btn-sm" id="header-reset-btn" title="選択中のPDFと圧縮設定をすべて初期状態に戻す">
+          <button type="button" class="btn-reset btn-sm" id="header-reset-btn" title="選択中のPDFと設定をすべて初期状態に戻す">
             <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6L3.5 7.3"/>
               <path d="M3.5 3.5v3.8h3.8"/>
@@ -59,9 +59,9 @@
       <!-- ==================== VIEW 1: HERO / DROP ZONE ==================== -->
       <section class="hero-view" id="hero-view" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <h1 id="hero-title" class="hero-title">PDFを圧縮する</h1>
+          <h1 id="hero-title" class="hero-title">PDFを圧縮・仕上げる</h1>
           <p class="hero-subtitle">
-            テキストの鮮明さを保ちながら、画像・フォント・内部構造を最適化して<br class="desktop-br" />ファイルサイズを大幅に削減します。
+            画質を保った大幅圧縮から、見出しからのしおり自動作成・ページ番号追加まで。<br class="desktop-br" />複数PDFをブラウザ内だけで安全にまとめて仕上げます。
           </p>
         </div>
 
@@ -89,7 +89,7 @@
               <path d="M8 1.5 2.5 3.8v4c0 3.2 2.3 5.9 5.5 6.7 3.2-.8 5.5-3.5 5.5-6.7v-4L8 1.5Z"/>
               <path d="m5.8 8.2 1.5 1.5 3-3.2"/>
             </svg>
-            <span>PDFは外部サーバーへ一切送信されず、お使いのブラウザ内だけで安全に圧縮されます。</span>
+            <span>PDFは外部サーバーへ一切送信されず、お使いのブラウザ内だけで安全に処理されます。</span>
           </p>
 
           <div class="dropzone-divider"><span>または</span></div>
@@ -100,7 +100,7 @@
               <path d="M12 2.5V7h3.5"/>
               <path d="M8 11.5h4M8 14h2.5"/>
             </svg>
-            <span id="try-sample-label">サンプルPDFで圧縮を試す</span>
+            <span id="try-sample-label">サンプルPDFで試す</span>
           </button>
         </div>
 
@@ -108,29 +108,29 @@
           <div class="value-item">
             <span class="value-index">01</span>
             <div>
-              <h2>3段階＋目標サイズ指定</h2>
-              <p>極限・推奨・低圧縮のプリセットに加え、「1 MB以下にしたい」といった容量指定も自動調整。</p>
+              <h2>圧縮＋目標サイズ指定</h2>
+              <p>極限・推奨・低圧縮や「1 MB以下」の自動最適化に対応。画質を変えない加工のみモードも選べます。</p>
             </div>
           </div>
           <div class="value-item">
             <span class="value-index">02</span>
             <div>
-              <h2>端末内Ghostscript WASM</h2>
-              <p>本格的な画像ダウンサンプリング、JPEG再圧縮、重複画像統合をWeb Worker上で高速処理。</p>
+              <h2>しおり自動作成＆ページ番号</h2>
+              <p>ページ上部・見出しからしおりを自動抽出し、本文コピペで編集可能。ページ番号も形式・位置を自由に設定。</p>
             </div>
           </div>
           <div class="value-item">
             <span class="value-index">03</span>
             <div>
-              <h2>圧縮前後の画質比較</h2>
-              <p>スライダーで元PDFと圧縮後PDFをページごとに見比べ、文字や写真の品質を確認してから保存。</p>
+              <h2>複数ファイル個別設定＆比較</h2>
+              <p>複数PDFごとにしおり・ページ番号のON/OFFを切り替え可能。処理前後の仕上がりもその場で比較できます。</p>
             </div>
           </div>
         </div>
       </section>
 
       <!-- ==================== VIEW 2: WORKSPACE ==================== -->
-      <section class="workspace-view" id="workspace-view" hidden aria-label="圧縮ワークスペース">
+      <section class="workspace-view" id="workspace-view" hidden aria-label="PDF加工ワークスペース">
         <!-- Fixed/Sticky Top Action Bar (button always stays in the same top position) -->
         <div class="workspace-topbar" id="workspace-topbar">
           <div class="topbar-left">
@@ -144,7 +144,7 @@
             <span class="topbar-summary" id="mode-summary-text">画質とファイルサイズの最適なバランス</span>
             <div class="progress-panel topbar-progress" id="progress-panel" hidden aria-live="polite">
               <div class="progress-top">
-                <span id="progress-status-text">圧縮処理を実行中...</span>
+                <span id="progress-status-text">処理を実行中...</span>
                 <span class="mono" id="progress-percent-text">0%</span>
               </div>
               <div class="progress-track">
@@ -160,7 +160,7 @@
           </div>
 
           <div class="locked-warning topbar-warning" id="locked-warning" hidden>
-            パスワード保護されたPDFがあります。解除するか削除してから圧縮してください。
+            パスワード保護されたPDFがあります。解除するか削除してから実行してください。
           </div>
         </div>
 
@@ -496,7 +496,7 @@
       </section>
 
       <!-- ==================== VIEW 3: RESULTS ==================== -->
-      <section class="results-view" id="results-view" hidden aria-label="圧縮結果">
+      <section class="results-view" id="results-view" hidden aria-label="処理結果">
         <div class="results-banner">
           <div class="results-ring-wrap" aria-hidden="true">
             <svg viewBox="0 0 120 120" width="112" height="112" class="reduction-ring">
@@ -510,7 +510,7 @@
           </div>
 
           <div class="results-summary-copy">
-            <h1 class="results-title" id="results-title">PDFの圧縮が完了しました</h1>
+            <h1 class="results-title" id="results-title">PDFの処理が完了しました</h1>
             <p class="results-metrics mono" id="results-metrics">
               <span id="summary-original-size">0 KB</span>
               <span class="metrics-arrow">→</span>
@@ -523,7 +523,7 @@
                   <path d="M10 3v10m0 0-4-4m4 4 4-4"/>
                   <path d="M4 16.5h12"/>
                 </svg>
-                <span id="primary-download-label">圧縮済みPDFをダウンロード</span>
+                <span id="primary-download-label">処理済みPDFをダウンロード</span>
               </button>
               <button type="button" class="btn-secondary" id="recompress-btn">
                 <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -532,7 +532,7 @@
                 <span>前の画面に戻る</span>
               </button>
               <button type="button" class="btn-ghost" id="new-upload-btn">
-                新しいPDFを圧縮
+                新しいPDFを選ぶ
               </button>
             </div>
           </div>
@@ -544,7 +544,7 @@
         <section class="inline-compare-card" id="inline-compare-section" aria-labelledby="compare-section-title">
           <div class="modal-header">
             <div class="modal-title-group">
-              <h2 id="compare-section-title">圧縮前後の画質比較</h2>
+              <h2 id="compare-section-title">処理前後の比較プレビュー</h2>
               <select id="compare-file-select" class="bm-file-select" aria-label="比較対象のPDFファイル" hidden></select>
               <span class="compare-filename" id="compare-filename">-</span>
             </div>
@@ -585,12 +585,12 @@
 
             <div class="curtain-scroll" id="curtain-scroll">
               <div class="curtain-frame" id="curtain-frame" style="--split: 50%;">
-                <img id="curtain-img-compressed" alt="圧縮後PDFページ" draggable="false" />
+                <img id="curtain-img-compressed" alt="処理後PDFページ" draggable="false" />
                 <div class="curtain-original-clip" id="curtain-original-clip">
-                  <img id="curtain-img-original" alt="圧縮前PDFページ" draggable="false" />
+                  <img id="curtain-img-original" alt="処理前PDFページ" draggable="false" />
                 </div>
-                <span class="corner-label label-left">圧縮前</span>
-                <span class="corner-label label-right">圧縮後</span>
+                <span class="corner-label label-left">処理前</span>
+                <span class="corner-label label-right">処理後</span>
                 <div class="curtain-divider" id="curtain-divider" role="slider" tabindex="0" aria-label="比較スライダー位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
                   <span class="curtain-knob" aria-hidden="true">
                     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -603,15 +603,15 @@
 
             <div class="side-by-side" id="side-by-side" hidden>
               <figure class="side-pane">
-                <figcaption>圧縮前（オリジナル）</figcaption>
+                <figcaption>処理前（オリジナル）</figcaption>
                 <div class="side-img-wrap">
-                  <img id="side-img-original" alt="圧縮前PDFページ（並列表示）" />
+                  <img id="side-img-original" alt="処理前PDFページ（並列表示）" />
                 </div>
               </figure>
               <figure class="side-pane">
-                <figcaption>圧縮後</figcaption>
+                <figcaption>処理後</figcaption>
                 <div class="side-img-wrap">
-                  <img id="side-img-compressed" alt="圧縮後PDFページ（並列表示）" />
+                  <img id="side-img-compressed" alt="処理後PDFページ（並列表示）" />
                 </div>
               </figure>
             </div>

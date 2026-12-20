@@ -110,8 +110,8 @@ export async function generateSamplePdfBytes() {
 
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle("サンプル資料_年次レポート2026");
-  pdfDoc.setAuthor("PDF圧縮スタジオ");
-  pdfDoc.setSubject("Ghostscript WASM圧縮検証用サンプルPDF");
+  pdfDoc.setAuthor("PDFスタジオ");
+  pdfDoc.setSubject("PDFスタジオ 動作検証用サンプルPDF");
 
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
