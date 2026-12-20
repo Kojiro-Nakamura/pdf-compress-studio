@@ -131,80 +131,205 @@
 
       <!-- ==================== VIEW 2: WORKSPACE ==================== -->
       <section class="workspace-view" id="workspace-view" hidden aria-label="圧縮ワークスペース">
-        <div class="workspace-grid">
-          <div class="files-column">
-            <div class="section-bar">
-              <div class="section-bar-title">
-                <h1 class="workspace-heading">選択中のPDF</h1>
-                <span class="count-pill" id="file-count-pill">0 件</span>
-                <span class="total-size-meta mono" id="total-upload-size">0 KB</span>
-              </div>
-              <button type="button" class="btn-text" id="clear-all-btn">すべて削除</button>
-            </div>
+        <!-- Fixed/Sticky Top Action Bar (button always stays in the same top position) -->
+        <div class="workspace-topbar" id="workspace-topbar">
+          <div class="topbar-left">
+            <h1 class="workspace-heading">選択中のPDF</h1>
+            <span class="count-pill" id="file-count-pill">0 件</span>
+            <span class="total-size-meta mono" id="total-upload-size">0 KB</span>
+            <button type="button" class="btn-text" id="clear-all-btn">すべて削除</button>
+          </div>
 
+          <div class="topbar-right">
+            <span class="topbar-summary" id="mode-summary-text">画質とファイルサイズの最適なバランス</span>
+            <div class="progress-panel topbar-progress" id="progress-panel" hidden aria-live="polite">
+              <div class="progress-top">
+                <span id="progress-status-text">圧縮処理を実行中...</span>
+                <span class="mono" id="progress-percent-text">0%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="progress-bar-fill"></div>
+              </div>
+            </div>
+            <button type="button" class="btn-primary btn-compress" id="compress-btn">
+              <span id="compress-btn-label">PDFを圧縮する</span>
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="locked-warning topbar-warning" id="locked-warning" hidden>
+            パスワード保護されたPDFがあります。解除するか削除してから圧縮してください。
+          </div>
+        </div>
+
+        <!-- 3-Column Widescreen Studio Grid -->
+        <div class="workspace-studio-grid">
+          <!-- Column 1: Files -->
+          <div class="studio-panel studio-files-panel">
+            <div class="studio-panel-head">
+              <h2>ファイル一覧</h2>
+              <span class="studio-panel-sub">クリックしてしおり編集も可</span>
+            </div>
             <div class="file-grid" id="file-grid" aria-live="polite"></div>
           </div>
 
-          <aside class="control-sidebar" aria-label="圧縮設定パネル">
-            <div class="sidebar-card">
-              <div class="sidebar-header">
-                <h2>圧縮レベル</h2>
-                <p id="mode-summary-text">画質とファイルサイズの最適なバランス</p>
+          <!-- Column 2: Compression Settings -->
+          <section class="studio-panel studio-compress-panel" aria-label="圧縮設定">
+            <div class="studio-panel-head">
+              <h2>圧縮設定</h2>
+              <span class="studio-panel-sub">画質・容量バランスを選択</span>
+            </div>
+
+            <div class="preset-group" id="preset-group" role="radiogroup" aria-label="圧縮プリセット">
+              <label class="preset-card" data-preset="extreme" for="preset-extreme">
+                <input type="radio" id="preset-extreme" name="preset" value="extreme" />
+                <span class="preset-indicator" aria-hidden="true"></span>
+                <span class="preset-body">
+                  <span class="preset-top">
+                    <strong>極限圧縮</strong>
+                    <span class="preset-tag mono">72 DPI</span>
+                  </span>
+                  <span class="preset-desc">メール添付向け・最小サイズ</span>
+                </span>
+              </label>
+
+              <label class="preset-card is-selected" data-preset="recommended" for="preset-recommended">
+                <input type="radio" id="preset-recommended" name="preset" value="recommended" checked />
+                <span class="preset-indicator" aria-hidden="true"></span>
+                <span class="preset-body">
+                  <span class="preset-top">
+                    <strong>推奨圧縮</strong>
+                    <span class="preset-badge">おすすめ</span>
+                    <span class="preset-tag mono">150 DPI</span>
+                  </span>
+                  <span class="preset-desc">画質と容量のバランス重視</span>
+                </span>
+              </label>
+
+              <label class="preset-card" data-preset="less" for="preset-less">
+                <input type="radio" id="preset-less" name="preset" value="less" />
+                <span class="preset-indicator" aria-hidden="true"></span>
+                <span class="preset-body">
+                  <span class="preset-top">
+                    <strong>低圧縮</strong>
+                    <span class="preset-tag mono">240 DPI</span>
+                  </span>
+                  <span class="preset-desc">印刷・写真資料向け高画質</span>
+                </span>
+              </label>
+
+              <label class="preset-card" data-preset="none" for="preset-none">
+                <input type="radio" id="preset-none" name="preset" value="none" />
+                <span class="preset-indicator" aria-hidden="true"></span>
+                <span class="preset-body">
+                  <span class="preset-top">
+                    <strong>圧縮なし</strong>
+                    <span class="preset-tag mono">加工のみ</span>
+                  </span>
+                  <span class="preset-desc">画質維持でしおり・番号追加</span>
+                </span>
+              </label>
+            </div>
+
+            <div class="option-block">
+              <label class="toggle-row" for="target-size-toggle">
+                <span>
+                  <strong>目標サイズ指定モード</strong>
+                  <small>指定容量以下になるよう自動で最適画質を探索</small>
+                </span>
+                <input type="checkbox" id="target-size-toggle" class="switch-input" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+
+              <div class="target-size-panel" id="target-size-panel" hidden>
+                <div class="chip-row" role="group" aria-label="目標サイズプリセット">
+                  <button type="button" class="size-chip" data-kb="500">500 KB</button>
+                  <button type="button" class="size-chip is-active" data-kb="1024">1 MB</button>
+                  <button type="button" class="size-chip" data-kb="2048">2 MB</button>
+                  <button type="button" class="size-chip" data-kb="5120">5 MB</button>
+                </div>
+                <div class="target-input-row">
+                  <input type="number" id="target-size-value" min="10" max="500000" step="10" value="1" aria-label="目標ファイルサイズ数値" />
+                  <div class="unit-toggle" role="group" aria-label="単位">
+                    <button type="button" class="unit-btn" id="unit-kb-btn" data-unit="KB">KB</button>
+                    <button type="button" class="unit-btn is-active" id="unit-mb-btn" data-unit="MB">MB</button>
+                  </div>
+                </div>
+                <p class="field-note">
+                  最大4回の二分探索で、指定容量に収まる最高画質を自動選択します。
+                </p>
               </div>
+            </div>
 
-              <div class="preset-group" id="preset-group" role="radiogroup" aria-label="圧縮プリセット">
-                <label class="preset-card" data-preset="extreme" for="preset-extreme">
-                  <input type="radio" id="preset-extreme" name="preset" value="extreme" />
-                  <span class="preset-indicator" aria-hidden="true"></span>
-                  <span class="preset-body">
-                    <span class="preset-top">
-                      <strong>極限圧縮</strong>
-                      <span class="preset-tag mono">72 DPI</span>
-                    </span>
-                    <span class="preset-desc">メール添付やWeb共有向け。画質を抑えて最小サイズ化</span>
-                  </span>
-                </label>
+            <div class="option-block">
+              <button type="button" class="accordion-trigger" id="custom-accordion-btn" aria-expanded="false" aria-controls="custom-accordion-panel">
+                <span>詳細カスタム設定</span>
+                <span class="custom-active-pill" id="custom-active-pill" hidden>カスタム中</span>
+                <svg class="chevron" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m5 7.5 5 5 5-5"/>
+                </svg>
+              </button>
 
-                <label class="preset-card is-selected" data-preset="recommended" for="preset-recommended">
-                  <input type="radio" id="preset-recommended" name="preset" value="recommended" checked />
-                  <span class="preset-indicator" aria-hidden="true"></span>
-                  <span class="preset-body">
-                    <span class="preset-top">
-                      <strong>推奨圧縮</strong>
-                      <span class="preset-badge">おすすめ</span>
-                      <span class="preset-tag mono">150 DPI</span>
-                    </span>
-                    <span class="preset-desc">高品質なまま大幅に軽量化。一般的な資料に最適</span>
-                  </span>
-                </label>
+              <div class="accordion-panel" id="custom-accordion-panel" hidden>
+                <div class="custom-sliders-grid">
+                  <div class="slider-field">
+                    <div class="slider-label-row">
+                      <label for="custom-dpi-range">画像解像度 (DPI)</label>
+                      <span class="mono" id="custom-dpi-readout">150 DPI</span>
+                    </div>
+                    <input type="range" id="custom-dpi-range" min="50" max="300" step="5" value="150" />
+                    <div class="slider-ticks"><span>50</span><span>150</span><span>300</span></div>
+                  </div>
 
-                <label class="preset-card" data-preset="less" for="preset-less">
-                  <input type="radio" id="preset-less" name="preset" value="less" />
-                  <span class="preset-indicator" aria-hidden="true"></span>
-                  <span class="preset-body">
-                    <span class="preset-top">
-                      <strong>低圧縮</strong>
-                      <span class="preset-tag mono">240 DPI</span>
-                    </span>
-                    <span class="preset-desc">印刷や写真資料向け。高い鮮明さを優先して最適化</span>
-                  </span>
-                </label>
+                  <div class="slider-field">
+                    <div class="slider-label-row">
+                      <label for="custom-quality-range">JPEG画質</label>
+                      <span class="mono" id="custom-quality-readout">Q 72</span>
+                    </div>
+                    <input type="range" id="custom-quality-range" min="20" max="95" step="1" value="72" />
+                    <div class="slider-ticks"><span>20</span><span>72</span><span>95</span></div>
+                  </div>
+                </div>
 
-                <label class="preset-card" data-preset="none" for="preset-none">
-                  <input type="radio" id="preset-none" name="preset" value="none" />
-                  <span class="preset-indicator" aria-hidden="true"></span>
-                  <span class="preset-body">
-                    <span class="preset-top">
-                      <strong>圧縮なし</strong>
-                      <span class="preset-tag mono">加工のみ</span>
-                    </span>
-                    <span class="preset-desc">画質を変えずしおり・ページ番号・開く表示のみ適用</span>
-                  </span>
-                </label>
+                <div class="select-field">
+                  <label for="custom-downsample-select">縮小補間方式</label>
+                  <select id="custom-downsample-select">
+                    <option value="Bicubic" selected>Bicubic（高品質・推奨）</option>
+                    <option value="Average">Average（バランス）</option>
+                    <option value="Subsample">Subsample（高速）</option>
+                  </select>
+                </div>
+
+                <div class="check-list">
+                  <label class="check-row" for="custom-grayscale">
+                    <input type="checkbox" id="custom-grayscale" />
+                    <span>グレースケール変換（モノクロ化で大幅削減）</span>
+                  </label>
+                  <label class="check-row" for="custom-strip-metadata">
+                    <input type="checkbox" id="custom-strip-metadata" checked />
+                    <span>不要メタデータ・埋め込み情報を削除</span>
+                  </label>
+                  <label class="check-row" for="custom-linearize">
+                    <input type="checkbox" id="custom-linearize" checked />
+                    <span>内部構造を最適化（オブジェクトストリーム）</span>
+                  </label>
+                </div>
               </div>
+            </div>
+          </section>
 
-              <!-- Bookmarks & Open Mode Section -->
-              <div class="option-block" id="bookmarks-option-block">
+          <!-- Column 3: Bookmarks, Open Mode & Page Numbers -->
+          <section class="studio-panel studio-enhance-panel" aria-label="しおり・ページ番号・表示設定">
+            <div class="studio-panel-head">
+              <h2>しおり・ページ番号・表示</h2>
+              <span class="studio-panel-sub">自動抽出・位置調整</span>
+            </div>
+
+            <!-- Bookmarks & Open Mode Section -->
+            <div class="option-block option-block-first" id="bookmarks-option-block">
+              <div class="enhance-top-row">
                 <label class="toggle-row" for="bookmarks-toggle">
                   <span>
                     <strong>しおり（目次）を付ける</strong>
@@ -214,20 +339,7 @@
                   <span class="switch-track" aria-hidden="true"></span>
                 </label>
 
-                <div class="sub-panel" id="bookmarks-panel" hidden>
-                  <button type="button" class="btn-secondary btn-sm btn-full" id="open-bookmarks-modal-btn">
-                    <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M5 3.5h10a1 1 0 0 1 1 1V17l-6-3.4L4 17V4.5a1 1 0 0 1 1-1Z"/>
-                    </svg>
-                    <span>しおりを編集・ページ内容から選ぶ</span>
-                    <span class="count-badge mono" id="bookmarks-count-badge">0件</span>
-                  </button>
-                  <p class="field-note" id="bookmarks-hint-note">
-                    各ページの本文テキストをコピペ・クリックで簡単にしおり名に反映できます。
-                  </p>
-                </div>
-
-                <div class="select-field open-mode-field">
+                <div class="select-field open-mode-inline">
                   <label for="open-mode-select">PDFを開くときの表示</label>
                   <select id="open-mode-select">
                     <option value="keep">そのまま（元の設定を維持）</option>
@@ -237,213 +349,127 @@
                 </div>
               </div>
 
-              <!-- Page Numbers Section -->
-              <div class="option-block" id="page-num-option-block">
-                <label class="toggle-row" for="page-num-toggle">
-                  <span>
-                    <strong>ページ番号を追加</strong>
-                    <small>形式・位置・開始番号・余白を自由に調整</small>
-                  </span>
-                  <input type="checkbox" id="page-num-toggle" class="switch-input" />
-                  <span class="switch-track" aria-hidden="true"></span>
-                </label>
-
-                <div class="sub-panel" id="page-num-panel" hidden>
-                  <div class="pn-group">
-                    <span class="pn-label">フォーマット <small class="pn-example mono" id="page-num-example">例: 1 / 3</small></span>
-                    <div class="pn-chips" role="group" aria-label="ページ番号フォーマット候補">
-                      <button type="button" class="pn-chip" data-format="{n}">1</button>
-                      <button type="button" class="pn-chip is-active" data-format="{n} / {total}">1 / 3</button>
-                      <button type="button" class="pn-chip" data-format="- {n} -">- 1 -</button>
-                      <button type="button" class="pn-chip" data-format="Page {n}">Page 1</button>
-                      <button type="button" class="pn-chip" data-format="{n}ページ">1ページ</button>
-                    </div>
-                    <input type="text" id="page-num-format" class="pn-input mono" value="{n} / {total}" maxlength="40" aria-label="ページ番号カスタム形式" placeholder="{n} / {total}" />
-                    <span class="field-note"><code>{n}</code> = ページ番号、<code>{total}</code> = 総数</span>
-                  </div>
-
-                  <div class="pn-group">
-                    <span class="pn-label">表示位置</span>
-                    <div class="pos-preview-page" id="pos-preview-page" role="group" aria-label="ページ番号の表示位置">
-                      <button type="button" class="pos-cell" data-pos="top-left" aria-label="左上">左上</button>
-                      <button type="button" class="pos-cell" data-pos="top-center" aria-label="上中央">上中央</button>
-                      <button type="button" class="pos-cell" data-pos="top-right" aria-label="右上">右上</button>
-                      <div class="pos-doc-lines" aria-hidden="true">
-                        <span></span><span></span><span></span>
-                      </div>
-                      <button type="button" class="pos-cell" data-pos="bottom-left" aria-label="左下">左下</button>
-                      <button type="button" class="pos-cell is-active" data-pos="bottom-center" aria-label="下中央">下中央</button>
-                      <button type="button" class="pos-cell" data-pos="bottom-right" aria-label="右下">右下</button>
-                    </div>
-                  </div>
-
-                  <label class="check-row" for="page-num-skip-first">
-                    <input type="checkbox" id="page-num-skip-first" />
-                    <span>表紙（1ページ目）を除外する</span>
-                  </label>
-
-                  <div class="pn-two-col">
-                    <div class="pn-mini-field">
-                      <label for="page-num-start-page">開始ページ</label>
-                      <input type="number" id="page-num-start-page" min="1" max="9999" value="1" />
-                    </div>
-                    <div class="pn-mini-field">
-                      <label for="page-num-start-num">開始番号</label>
-                      <input type="number" id="page-num-start-num" min="0" max="9999" value="1" />
-                    </div>
-                  </div>
-
-                  <div class="slider-field">
-                    <div class="slider-label-row">
-                      <label for="page-num-size">文字サイズ</label>
-                      <span class="mono" id="page-num-size-readout">10 pt</span>
-                    </div>
-                    <input type="range" id="page-num-size" min="8" max="24" step="1" value="10" />
-                  </div>
-
-                  <div class="pn-color-row">
-                    <label for="page-num-color">文字色</label>
-                    <div class="color-swatches">
-                      <button type="button" class="swatch is-active" data-color="#1a1918" style="background:#1a1918;" aria-label="黒"></button>
-                      <button type="button" class="swatch" data-color="#57534e" style="background:#57534e;" aria-label="グレー"></button>
-                      <button type="button" class="swatch" data-color="#e5322d" style="background:#e5322d;" aria-label="赤"></button>
-                      <button type="button" class="swatch" data-color="#1d4ed8" style="background:#1d4ed8;" aria-label="青"></button>
-                      <input type="color" id="page-num-color" value="#1a1918" aria-label="自由な文字色" />
-                    </div>
-                  </div>
-
-                  <label class="check-row" for="page-num-bg">
-                    <input type="checkbox" id="page-num-bg" />
-                    <span>白背景バッジを敷く（写真上でも見やすくする）</span>
-                  </label>
-
-                  <div class="pn-two-col">
-                    <div class="slider-field">
-                      <div class="slider-label-row">
-                        <label for="page-num-margin-y">上下余白</label>
-                        <span class="mono" id="page-num-margin-y-readout">22</span>
-                      </div>
-                      <input type="range" id="page-num-margin-y" min="8" max="60" step="2" value="22" />
-                    </div>
-                    <div class="slider-field">
-                      <div class="slider-label-row">
-                        <label for="page-num-margin-x">左右余白</label>
-                        <span class="mono" id="page-num-margin-x-readout">28</span>
-                      </div>
-                      <input type="range" id="page-num-margin-x" min="8" max="60" step="2" value="28" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="option-block">
-                <label class="toggle-row" for="target-size-toggle">
-                  <span>
-                    <strong>目標サイズ指定モード</strong>
-                    <small>指定容量以下になるよう自動で最適画質を探索</small>
-                  </span>
-                  <input type="checkbox" id="target-size-toggle" class="switch-input" />
-                  <span class="switch-track" aria-hidden="true"></span>
-                </label>
-
-                <div class="target-size-panel" id="target-size-panel" hidden>
-                  <div class="chip-row" role="group" aria-label="目標サイズプリセット">
-                    <button type="button" class="size-chip" data-kb="500">500 KB</button>
-                    <button type="button" class="size-chip is-active" data-kb="1024">1 MB</button>
-                    <button type="button" class="size-chip" data-kb="2048">2 MB</button>
-                    <button type="button" class="size-chip" data-kb="5120">5 MB</button>
-                  </div>
-                  <div class="target-input-row">
-                    <input type="number" id="target-size-value" min="10" max="500000" step="10" value="1" aria-label="目標ファイルサイズ数値" />
-                    <div class="unit-toggle" role="group" aria-label="単位">
-                      <button type="button" class="unit-btn" id="unit-kb-btn" data-unit="KB">KB</button>
-                      <button type="button" class="unit-btn is-active" id="unit-mb-btn" data-unit="MB">MB</button>
-                    </div>
-                  </div>
-                  <p class="field-note">
-                    最大4回の二分探索で、指定容量に収まる最高画質を自動選択します。
-                  </p>
-                </div>
-              </div>
-
-              <div class="option-block">
-                <button type="button" class="accordion-trigger" id="custom-accordion-btn" aria-expanded="false" aria-controls="custom-accordion-panel">
-                  <span>詳細カスタム設定</span>
-                  <span class="custom-active-pill" id="custom-active-pill" hidden>カスタム中</span>
-                  <svg class="chevron" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m5 7.5 5 5 5-5"/>
+              <div class="sub-panel" id="bookmarks-panel" hidden>
+                <button type="button" class="btn-secondary btn-sm btn-full" id="open-bookmarks-modal-btn">
+                  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 3.5h10a1 1 0 0 1 1 1V17l-6-3.4L4 17V4.5a1 1 0 0 1 1-1Z"/>
                   </svg>
+                  <span>しおりを編集・ページ内容から選ぶ</span>
+                  <span class="count-badge mono" id="bookmarks-count-badge">0件</span>
                 </button>
-
-                <div class="accordion-panel" id="custom-accordion-panel" hidden>
-                  <div class="slider-field">
-                    <div class="slider-label-row">
-                      <label for="custom-dpi-range">画像解像度 (DPI)</label>
-                      <span class="mono" id="custom-dpi-readout">150 DPI</span>
-                    </div>
-                    <input type="range" id="custom-dpi-range" min="50" max="300" step="5" value="150" />
-                    <div class="slider-ticks"><span>50 (最小)</span><span>150</span><span>300 (印刷)</span></div>
-                  </div>
-
-                  <div class="slider-field">
-                    <div class="slider-label-row">
-                      <label for="custom-quality-range">JPEG画質</label>
-                      <span class="mono" id="custom-quality-readout">Q 72</span>
-                    </div>
-                    <input type="range" id="custom-quality-range" min="20" max="95" step="1" value="72" />
-                    <div class="slider-ticks"><span>20 (軽量)</span><span>72</span><span>95 (高画質)</span></div>
-                  </div>
-
-                  <div class="select-field">
-                    <label for="custom-downsample-select">縮小補間方式</label>
-                    <select id="custom-downsample-select">
-                      <option value="Bicubic" selected>Bicubic（高品質・推奨）</option>
-                      <option value="Average">Average（バランス）</option>
-                      <option value="Subsample">Subsample（高速）</option>
-                    </select>
-                  </div>
-
-                  <div class="check-list">
-                    <label class="check-row" for="custom-grayscale">
-                      <input type="checkbox" id="custom-grayscale" />
-                      <span>グレースケール変換（モノクロ化で大幅削減）</span>
-                    </label>
-                    <label class="check-row" for="custom-strip-metadata">
-                      <input type="checkbox" id="custom-strip-metadata" checked />
-                      <span>不要メタデータ・埋め込み情報を削除</span>
-                    </label>
-                    <label class="check-row" for="custom-linearize">
-                      <input type="checkbox" id="custom-linearize" checked />
-                      <span>内部構造を最適化（オブジェクトストリーム）</span>
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              <div class="sidebar-footer">
-                <div class="locked-warning" id="locked-warning" hidden>
-                  パスワード保護されたPDFがあります。解除するか削除してから圧縮してください。
-                </div>
-
-                <div class="progress-panel" id="progress-panel" hidden aria-live="polite">
-                  <div class="progress-top">
-                    <span id="progress-status-text">圧縮処理を実行中...</span>
-                    <span class="mono" id="progress-percent-text">0%</span>
-                  </div>
-                  <div class="progress-track">
-                    <div class="progress-fill" id="progress-bar-fill"></div>
-                  </div>
-                </div>
-
-                <button type="button" class="btn-primary btn-compress" id="compress-btn">
-                  <span id="compress-btn-label">PDFを圧縮する</span>
-                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5"/>
-                  </svg>
-                </button>
+                <p class="field-note" id="bookmarks-hint-note">
+                  各ページの本文テキストをコピペ・クリックで簡単にしおり名に反映できます。
+                </p>
               </div>
             </div>
-          </aside>
+
+            <!-- Page Numbers Section (2-column compact layout) -->
+            <div class="option-block" id="page-num-option-block">
+              <label class="toggle-row" for="page-num-toggle">
+                <span>
+                  <strong>ページ番号を追加</strong>
+                  <small>形式・位置・開始番号・余白を自由に調整</small>
+                </span>
+                <input type="checkbox" id="page-num-toggle" class="switch-input" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+
+              <div class="sub-panel" id="page-num-panel" hidden>
+                <div class="pn-wide-grid">
+                  <!-- Left column: Format & Numbering -->
+                  <div class="pn-col">
+                    <div class="pn-group">
+                      <span class="pn-label">フォーマット <small class="pn-example mono" id="page-num-example">例: 1 / 3</small></span>
+                      <div class="pn-chips" role="group" aria-label="ページ番号フォーマット候補">
+                        <button type="button" class="pn-chip" data-format="{n}">1</button>
+                        <button type="button" class="pn-chip is-active" data-format="{n} / {total}">1 / 3</button>
+                        <button type="button" class="pn-chip" data-format="- {n} -">- 1 -</button>
+                        <button type="button" class="pn-chip" data-format="Page {n}">Page 1</button>
+                        <button type="button" class="pn-chip" data-format="{n}ページ">1ページ</button>
+                      </div>
+                      <input type="text" id="page-num-format" class="pn-input mono" value="{n} / {total}" maxlength="40" aria-label="ページ番号カスタム形式" placeholder="{n} / {total}" />
+                      <span class="field-note"><code>{n}</code> = ページ番号、<code>{total}</code> = 総数</span>
+                    </div>
+
+                    <label class="check-row" for="page-num-skip-first">
+                      <input type="checkbox" id="page-num-skip-first" />
+                      <span>表紙（1ページ目）を除外する</span>
+                    </label>
+
+                    <div class="pn-two-col">
+                      <div class="pn-mini-field">
+                        <label for="page-num-start-page">開始ページ</label>
+                        <input type="number" id="page-num-start-page" min="1" max="9999" value="1" />
+                      </div>
+                      <div class="pn-mini-field">
+                        <label for="page-num-start-num">開始番号</label>
+                        <input type="number" id="page-num-start-num" min="0" max="9999" value="1" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Right column: Position & Styling -->
+                  <div class="pn-col">
+                    <div class="pn-group">
+                      <span class="pn-label">表示位置</span>
+                      <div class="pos-preview-page" id="pos-preview-page" role="group" aria-label="ページ番号の表示位置">
+                        <button type="button" class="pos-cell" data-pos="top-left" aria-label="左上">左上</button>
+                        <button type="button" class="pos-cell" data-pos="top-center" aria-label="上中央">上中央</button>
+                        <button type="button" class="pos-cell" data-pos="top-right" aria-label="右上">右上</button>
+                        <div class="pos-doc-lines" aria-hidden="true">
+                          <span></span><span></span><span></span>
+                        </div>
+                        <button type="button" class="pos-cell" data-pos="bottom-left" aria-label="左下">左下</button>
+                        <button type="button" class="pos-cell is-active" data-pos="bottom-center" aria-label="下中央">下中央</button>
+                        <button type="button" class="pos-cell" data-pos="bottom-right" aria-label="右下">右下</button>
+                      </div>
+                    </div>
+
+                    <div class="slider-field">
+                      <div class="slider-label-row">
+                        <label for="page-num-size">文字サイズ</label>
+                        <span class="mono" id="page-num-size-readout">10 pt</span>
+                      </div>
+                      <input type="range" id="page-num-size" min="8" max="24" step="1" value="10" />
+                    </div>
+
+                    <div class="pn-color-row">
+                      <label for="page-num-color">文字色</label>
+                      <div class="color-swatches">
+                        <button type="button" class="swatch is-active" data-color="#1a1918" style="background:#1a1918;" aria-label="黒"></button>
+                        <button type="button" class="swatch" data-color="#57534e" style="background:#57534e;" aria-label="グレー"></button>
+                        <button type="button" class="swatch" data-color="#e5322d" style="background:#e5322d;" aria-label="赤"></button>
+                        <button type="button" class="swatch" data-color="#1d4ed8" style="background:#1d4ed8;" aria-label="青"></button>
+                        <input type="color" id="page-num-color" value="#1a1918" aria-label="自由な文字色" />
+                      </div>
+                    </div>
+
+                    <label class="check-row" for="page-num-bg">
+                      <input type="checkbox" id="page-num-bg" />
+                      <span>白背景バッジを敷く</span>
+                    </label>
+
+                    <div class="pn-two-col">
+                      <div class="slider-field">
+                        <div class="slider-label-row">
+                          <label for="page-num-margin-y">上下余白</label>
+                          <span class="mono" id="page-num-margin-y-readout">22</span>
+                        </div>
+                        <input type="range" id="page-num-margin-y" min="8" max="60" step="2" value="22" />
+                      </div>
+                      <div class="slider-field">
+                        <div class="slider-label-row">
+                          <label for="page-num-margin-x">左右余白</label>
+                          <span class="mono" id="page-num-margin-x-readout">28</span>
+                        </div>
+                        <input type="range" id="page-num-margin-x" min="8" max="60" step="2" value="28" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </section>
 
@@ -488,6 +514,84 @@
         </div>
 
         <div class="result-list" id="result-list" aria-live="polite"></div>
+
+        <!-- Always-Visible Inline Before/After Comparison View -->
+        <section class="inline-compare-card" id="inline-compare-section" aria-labelledby="compare-section-title">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <h2 id="compare-section-title">圧縮前後の画質比較</h2>
+              <select id="compare-file-select" class="bm-file-select" aria-label="比較対象のPDFファイル" hidden></select>
+              <span class="compare-filename" id="compare-filename">-</span>
+            </div>
+
+            <div class="compare-size-pill mono" id="compare-size-pill">
+              <span id="compare-orig-size">-</span>
+              <span>→</span>
+              <strong id="compare-comp-size">-</strong>
+              <span class="pill-green" id="compare-pct">-</span>
+            </div>
+          </div>
+
+          <div class="compare-toolbar">
+            <div class="segmented" role="group" aria-label="表示モード">
+              <button type="button" class="seg-btn is-active" id="mode-slider-btn" data-view="slider">スライダー比較</button>
+              <button type="button" class="seg-btn" id="mode-side-btn" data-view="side">左右に並べて比較</button>
+            </div>
+
+            <div class="page-nav" role="group" aria-label="ページ切替">
+              <button type="button" class="btn-ghost btn-xs" id="compare-prev-page" aria-label="前のページ">前へ</button>
+              <span class="mono page-indicator" id="compare-page-indicator">1 / 1</span>
+              <button type="button" class="btn-ghost btn-xs" id="compare-next-page" aria-label="次のページ">次へ</button>
+            </div>
+
+            <div class="zoom-controls" role="group" aria-label="拡大率">
+              <button type="button" class="btn-ghost btn-xs is-active" id="zoom-100-btn" data-zoom="100">100%</button>
+              <button type="button" class="btn-ghost btn-xs" id="zoom-175-btn" data-zoom="175">175%</button>
+            </div>
+          </div>
+
+          <div class="compare-stage" id="compare-stage">
+            <div class="compare-loading" id="compare-loading" hidden>
+              <span class="spinner" aria-hidden="true"></span>
+              <span>ページ画像をレンダリング中...</span>
+            </div>
+
+            <div class="compare-error" id="compare-error" hidden></div>
+
+            <div class="curtain-scroll" id="curtain-scroll">
+              <div class="curtain-frame" id="curtain-frame" style="--split: 50%;">
+                <img id="curtain-img-compressed" alt="圧縮後PDFページ" draggable="false" />
+                <div class="curtain-original-clip" id="curtain-original-clip">
+                  <img id="curtain-img-original" alt="圧縮前PDFページ" draggable="false" />
+                </div>
+                <span class="corner-label label-left">圧縮前</span>
+                <span class="corner-label label-right">圧縮後</span>
+                <div class="curtain-divider" id="curtain-divider" role="slider" tabindex="0" aria-label="比較スライダー位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+                  <span class="curtain-knob" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M7.5 6 3.5 10l4 4M12.5 6l4 4-4 4"/>
+                    </svg>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="side-by-side" id="side-by-side" hidden>
+              <figure class="side-pane">
+                <figcaption>圧縮前（オリジナル）</figcaption>
+                <div class="side-img-wrap">
+                  <img id="side-img-original" alt="圧縮前PDFページ（並列表示）" />
+                </div>
+              </figure>
+              <figure class="side-pane">
+                <figcaption>圧縮後</figcaption>
+                <div class="side-img-wrap">
+                  <img id="side-img-compressed" alt="圧縮後PDFページ（並列表示）" />
+                </div>
+              </figure>
+            </div>
+          </div>
+        </section>
       </section>
     </main>
 
@@ -503,91 +607,6 @@
     <div class="global-drop-overlay" id="global-drop-overlay" hidden>
       <div class="global-drop-inner">
         <p>ここにドロップしてPDFを追加</p>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL: BEFORE/AFTER QUALITY COMPARISON ==================== -->
-    <div class="modal-backdrop" id="compare-modal" hidden role="dialog" aria-modal="true" aria-labelledby="compare-modal-title">
-      <div class="modal-shell">
-        <div class="modal-header">
-          <div class="modal-title-group">
-            <h2 id="compare-modal-title">画質比較プレビュー</h2>
-            <span class="compare-filename" id="compare-filename">sample.pdf</span>
-          </div>
-
-          <div class="compare-size-pill mono" id="compare-size-pill">
-            <span id="compare-orig-size">-</span>
-            <span>→</span>
-            <strong id="compare-comp-size">-</strong>
-            <span class="pill-green" id="compare-pct">-</span>
-          </div>
-
-          <button type="button" class="icon-btn" id="compare-close-btn" aria-label="比較ウィンドウを閉じる">
-            <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M5 5l10 10M15 5 5 15"/>
-            </svg>
-          </button>
-        </div>
-
-        <div class="compare-toolbar">
-          <div class="segmented" role="group" aria-label="表示モード">
-            <button type="button" class="seg-btn is-active" id="mode-slider-btn" data-view="slider">スライダー比較</button>
-            <button type="button" class="seg-btn" id="mode-side-btn" data-view="side">左右に並べて比較</button>
-          </div>
-
-          <div class="page-nav" role="group" aria-label="ページ切替">
-            <button type="button" class="btn-ghost btn-xs" id="compare-prev-page" aria-label="前のページ">前へ</button>
-            <span class="mono page-indicator" id="compare-page-indicator">1 / 1</span>
-            <button type="button" class="btn-ghost btn-xs" id="compare-next-page" aria-label="次のページ">次へ</button>
-          </div>
-
-          <div class="zoom-controls" role="group" aria-label="拡大率">
-            <button type="button" class="btn-ghost btn-xs is-active" id="zoom-100-btn" data-zoom="100">100%</button>
-            <button type="button" class="btn-ghost btn-xs" id="zoom-175-btn" data-zoom="175">175%</button>
-          </div>
-        </div>
-
-        <div class="compare-stage" id="compare-stage">
-          <div class="compare-loading" id="compare-loading" hidden>
-            <span class="spinner" aria-hidden="true"></span>
-            <span>ページ画像をレンダリング中...</span>
-          </div>
-
-          <div class="compare-error" id="compare-error" hidden></div>
-
-          <div class="curtain-scroll" id="curtain-scroll">
-            <div class="curtain-frame" id="curtain-frame" style="--split: 50%;">
-              <img id="curtain-img-compressed" alt="圧縮後PDFページ" draggable="false" />
-              <div class="curtain-original-clip" id="curtain-original-clip">
-                <img id="curtain-img-original" alt="圧縮前PDFページ" draggable="false" />
-              </div>
-              <span class="corner-label label-left">圧縮前</span>
-              <span class="corner-label label-right">圧縮後</span>
-              <div class="curtain-divider" id="curtain-divider" role="slider" tabindex="0" aria-label="比較スライダー位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
-                <span class="curtain-knob" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M7.5 6 3.5 10l4 4M12.5 6l4 4-4 4"/>
-                  </svg>
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div class="side-by-side" id="side-by-side" hidden>
-            <figure class="side-pane">
-              <figcaption>圧縮前（オリジナル）</figcaption>
-              <div class="side-img-wrap">
-                <img id="side-img-original" alt="圧縮前PDFページ（並列表示）" />
-              </div>
-            </figure>
-            <figure class="side-pane">
-              <figcaption>圧縮後</figcaption>
-              <div class="side-img-wrap">
-                <img id="side-img-compressed" alt="圧縮後PDFページ（並列表示）" />
-              </div>
-            </figure>
-          </div>
-        </div>
       </div>
     </div>
 

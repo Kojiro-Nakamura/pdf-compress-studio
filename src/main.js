@@ -167,12 +167,12 @@ const el = {
   resultList: $("result-list"),
   toastRegion: $("toast-region"),
   globalDropOverlay: $("global-drop-overlay"),
-  compareModal: $("compare-modal"),
+  inlineCompareSection: $("inline-compare-section"),
+  compareFileSelect: $("compare-file-select"),
   compareFilename: $("compare-filename"),
   compareOrigSize: $("compare-orig-size"),
   compareCompSize: $("compare-comp-size"),
   comparePct: $("compare-pct"),
-  compareCloseBtn: $("compare-close-btn"),
   modeSliderBtn: $("mode-slider-btn"),
   modeSideBtn: $("mode-side-btn"),
   comparePrevPage: $("compare-prev-page"),
@@ -584,8 +584,8 @@ function clearAllFiles() {
 
 function resetApp() {
   if (state.isCompressing || state.isUploading) return;
-  if (!el.compareModal.hidden) closeCompareModal();
   if (!el.bookmarkModal.hidden) closeBookmarkModal();
+  state.compare.result = null;
   state.files.forEach((f) => {
     if (f.thumbnailUrl) URL.revokeObjectURL(f.thumbnailUrl);
   });
@@ -890,6 +890,7 @@ function renderResults() {
 
     const row = document.createElement("article");
     row.className = "result-row";
+    row.dataset.resultId = res.result_id;
     row.innerHTML = `
       <div class="result-thumb">
         ${thumbUrl ? `<img src="${escapeHtml(thumbUrl)}" alt="" />` : `<span class="mono" style="font-size:11px;color:#8c867d;">PDF</span>`}
@@ -913,16 +914,31 @@ function renderResults() {
         <div class="result-engine-meta">${escapeHtml(res.engine_used)} ・ ${res.pages} ページ</div>
       </div>
       <div class="result-actions">
-        <button type="button" class="btn-secondary btn-sm" data-action="compare">画質を比較</button>
+        <button type="button" class="btn-secondary btn-sm" data-action="compare">比較表示</button>
         <a class="btn-primary btn-sm" href="${escapeHtml(res.download_url)}" download="${escapeHtml(res.output_filename)}" style="text-decoration:none;">
           ダウンロード
         </a>
       </div>
     `;
 
-    row.querySelector('[data-action="compare"]').addEventListener("click", () => openCompareModal(res));
+    row.querySelector('[data-action="compare"]').addEventListener("click", () => showInlineCompare(res, true));
     el.resultList.appendChild(row);
   });
+
+  if (state.results.length > 1) {
+    el.compareFileSelect.innerHTML = "";
+    state.results.forEach((r) => {
+      const opt = document.createElement("option");
+      opt.value = r.result_id;
+      opt.textContent = r.filename;
+      el.compareFileSelect.appendChild(opt);
+    });
+    el.compareFileSelect.hidden = false;
+    el.compareFilename.hidden = true;
+  } else {
+    el.compareFileSelect.hidden = true;
+    el.compareFilename.hidden = false;
+  }
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -931,6 +947,12 @@ function renderResults() {
       });
     });
   });
+
+  if (state.results.length > 0) {
+    showInlineCompare(state.results[0], false);
+  } else {
+    el.inlineCompareSection.hidden = true;
+  }
 }
 
 async function triggerPrimaryDownload() {
@@ -977,11 +999,12 @@ async function triggerPrimaryDownload() {
   }
 }
 
-// ==================== COMPARISON MODAL ====================
-function openCompareModal(result) {
+// ==================== INLINE COMPARISON VIEW ====================
+function showInlineCompare(result, shouldScroll = false) {
   const srcFile = state.files.find((f) => f.file_id === result.file_id);
   if (!srcFile) {
-    showToast("比較元のPDFデータが見つかりません。", "error");
+    el.compareError.textContent = "比較元のPDFデータが見つかりません。";
+    el.compareError.hidden = false;
     return;
   }
 
@@ -989,28 +1012,29 @@ function openCompareModal(result) {
   state.compare.srcBytes = srcFile.bytes;
   state.compare.srcPassword = srcFile.password;
   state.compare.page = 1;
-  state.compare.mode = "slider";
-  state.compare.zoom = 100;
   state.compare.split = 50;
 
   el.compareFilename.textContent = result.filename;
+  if (!el.compareFileSelect.hidden) {
+    el.compareFileSelect.value = result.result_id;
+  }
   el.compareOrigSize.textContent = formatBytes(result.original_size);
   el.compareCompSize.textContent = formatBytes(result.compressed_size);
   el.comparePct.textContent = result.saved_bytes > 0 ? `-${result.reduction_percent.toFixed(1)}%` : "0%";
-  el.compareModal.hidden = false;
-  document.body.style.overflow = "hidden";
+  el.inlineCompareSection.hidden = false;
 
-  setCompareMode("slider");
-  setCompareZoom(100);
+  el.resultList.querySelectorAll(".result-row").forEach((r) => {
+    r.classList.toggle("is-comparing", r.dataset.resultId === result.result_id);
+  });
+
+  setCompareMode(state.compare.mode || "slider");
+  setCompareZoom(state.compare.zoom || 100);
   setSplit(50);
   loadComparePage(1);
-  el.compareCloseBtn.focus();
-}
 
-function closeCompareModal() {
-  el.compareModal.hidden = true;
-  document.body.style.overflow = "";
-  state.compare.result = null;
+  if (shouldScroll) {
+    el.inlineCompareSection.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 }
 
 function setCompareMode(mode) {
@@ -1597,9 +1621,9 @@ function bindEvents() {
   });
   el.newUploadBtn.addEventListener("click", clearAllFiles);
 
-  el.compareCloseBtn.addEventListener("click", closeCompareModal);
-  el.compareModal.addEventListener("click", (e) => {
-    if (e.target === el.compareModal) closeCompareModal();
+  el.compareFileSelect.addEventListener("change", () => {
+    const found = state.results.find((r) => r.result_id === el.compareFileSelect.value);
+    if (found) showInlineCompare(found, false);
   });
   el.modeSliderBtn.addEventListener("click", () => setCompareMode("slider"));
   el.modeSideBtn.addEventListener("click", () => setCompareMode("side"));
@@ -1632,9 +1656,8 @@ function bindEvents() {
     }
   });
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (!el.bookmarkModal.hidden) closeBookmarkModal();
-      else if (!el.compareModal.hidden) closeCompareModal();
+    if (e.key === "Escape" && !el.bookmarkModal.hidden) {
+      closeBookmarkModal();
     }
   });
 
